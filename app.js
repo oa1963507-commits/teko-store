@@ -204,10 +204,31 @@ function artFor(d){
  }
  return c;
 }
+const heartTemplates={
+ 'assets/design-gallery/001-25-10-2026.png':{letter:'A',phrase:'My heart is yours.',x:315,y:301,width:288,height:149},
+ 'assets/design-gallery/030-layer-1.png':{letter:'M',phrase:'Only you.',x:277.5,y:188,width:65,height:93}
+};
+function personalizedHeart(d,image){
+ if(!image)return null;
+ const layout=heartTemplates[d.src];
+ const art=document.createElement('canvas');
+ art.width=image.naturalWidth;art.height=image.naturalHeight;
+ const context=art.getContext('2d');
+ context.drawImage(image,0,0);
+ context.fillStyle='#ffffff';context.textAlign='center';context.textBaseline='middle';
+ context.font='bold '+Math.round(layout.height*.64)+'px Georgia,serif';
+ context.fillText(d.letter,layout.x,layout.y+layout.height*.36,layout.width);
+ context.font=Math.round(layout.height*.20)+'px Georgia,serif';
+ context.fillText(d.phrase,layout.x,layout.y+layout.height*.84,layout.width);
+ return art;
+}
+function isEditableHeart(d){
+ return !!d&&Object.hasOwn(heartTemplates,d.src)&&typeof d.letter==='string'&&typeof d.phrase==='string';
+}
 function drawInk(target,photo,targetView,quality){
  for(const d of designs.filter(item=>item.view===targetView)){
   const art=d.kind==='image'?inkAsset(d.src):artFor(d);
-  if(art)window.TEKO_FABRIC.print(target,photo,art,getBounds(d),quality);
+  if(art)window.TEKO_FABRIC.print(target,photo,isEditableHeart(d)?personalizedHeart(d,art):art,getBounds(d),quality);
  }
 }
 function paintInk(){
@@ -282,6 +303,8 @@ function addDesign(d){
   sourceName:d.sourceName||'تصميم',text:d.text||'',font:d.font||'Impact',fontWeight:Number(d.fontWeight)||900,fontScale:Number(d.fontScale)||1,color:d.color||'#ffffff',
   x:sleeve?.435:.425,y:sleeve?.415:.355,w,h,ratio:aspect,keepRatio:true
  };
+ const template=heartTemplates[newItem.src];
+ if(template){newItem.letter=template.letter;newItem.phrase=template.phrase;}
  designs.push(newItem);
  selectedId=newItem.id;
  renderAll();
@@ -384,6 +407,11 @@ function renderEditTools(){
  $('selectedLabel').textContent=selected?
   'المختار: '+(d.sourceName||d.text)+' — '+VIEW_NAMES[d.view]+' · '+d.w.toFixed(1)+' × '+d.h.toFixed(1)+' سم'
   :'اختار تصميمًا للتحكم فيه.';
+ $('heartTextTools').hidden=!isEditableHeart(d)||!showTools;
+ if(isEditableHeart(d)){
+  $('heartLetter').value=d.letter;
+  $('heartPhrase').value=d.phrase;
+ }
  $('selectedTextTools').hidden=!textSelected;
  const stageText=$('stageTextContent');
  $('stageTextTools').hidden=!textSelected||!showTools;
@@ -503,6 +531,17 @@ function bindTextInput(id,property,convert){
   editSession=null;
   if(property==='text'&&!element.value.trim())element.value=current()?.text||'';
  });
+}
+for(const [id,property] of [['heartLetter','letter'],['heartPhrase','phrase']]){
+ const field=$(id);
+ field.addEventListener('input',()=>{
+  const d=current();if(!isEditableHeart(d))return;
+  const key=d.id+':'+property;
+  if(editSession!==key){snapshot();editSession=key;}
+  d[property]=field.value;
+  scheduleInk();window.TEKO_DRAFT?.changed();
+ });
+ field.addEventListener('blur',()=>{editSession=null;});
 }
 bindTextInput('selectedTextContent','text');
 bindTextInput('stageTextContent','text');
@@ -693,6 +732,11 @@ async function collectOriginalArtworks(){
  for(let i=0;i<designs.length;i++){
   const d=designs[i];
   if(d.kind==='image'&&d.src){
+   if(isEditableHeart(d)){
+    const art=personalizedHeart(d,inkAsset(d.src)||await loadAsset(d.src));
+    const blob=await new Promise((resolve,reject)=>art.toBlob(value=>value?resolve(value):reject(Error('تعذر تصدير القلب')),'image/png'));
+    originals.push({name:String(i+1).padStart(2,'0')+'-personalized-heart.png',blob});
+   }
    if(seen.has(d.src))continue;
    seen.add(d.src);
    let response,blob;
@@ -751,6 +795,7 @@ function orderObject(code){
   item:{name:'Oversize Hoodie',color:color[0],size,quantity,unitPrice:price(),basePrice:store.price,discountPercent:store.discount,totalBeforeShipping:quantity*price()},
   print:{maxWidthCm:PRINT_LIMITS.width,maxHeightCm:PRINT_LIMITS.height,warning:'Preview measurements and printable areas are approximate and must be confirmed for production.'},
   designs:designs.map((d,index)=>({
+   ...(isEditableHeart(d)?{letter:d.letter,phrase:d.phrase}:{}),
    number:index+1,view:d.view,viewArabic:VIEW_NAMES[d.view],kind:d.kind,
    name:d.sourceName||null,text:d.kind==='text'?d.text:null,font:d.kind==='text'?d.font:null,
    fontWeight:d.kind==='text'?(d.fontWeight||900):null,

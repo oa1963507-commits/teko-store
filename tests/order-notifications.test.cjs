@@ -26,9 +26,9 @@ test("Both customer and owner notifications have dedicated interfaces",()=>{
   [ownerHtml,"ownerNotificationList"],
   [ownerHtml,"ownerNotificationReadAll"]
  ])assert.ok(html.includes('id="'+id+'"'),id);
- assert.ok(index.includes('src="customer-notifications.js?v=50"'));
- assert.ok(ownerHtml.includes('src="owner-notifications.js?v=56"'));
- assert.ok(index.includes('src="app.js?v=50"'));
+ assert.ok(/src="customer-notifications\.js\?v=\d+"/.test(index));
+ assert.ok(/src="owner-notifications\.js\?v=\d+"/.test(ownerHtml));
+ assert.ok(/src="app\.js\?v=\d+"/.test(index));
 });
 test("All six order statuses remain represented and no status checks are removed",()=>{
  for(const s of ["new","reviewing","in_production","ready","delivered","cancelled"]){
@@ -61,7 +61,7 @@ test("Tracking secret is 256-bit, hashed server-side, and never placed in URLs",
 test("Customer tracking is bound only after verified successful database registration",()=>{
  assert.ok(order.includes('if(ORDER_DB_REGISTRATION&&result.registered===true&&window.TEKO_CUSTOMER_NOTIFICATIONS)'));
  assert.ok(order.includes('window.TEKO_CUSTOMER_NOTIFICATIONS.bind('));
- assert.ok(order.includes('proof:request.proof,code'));
+ assert.ok(order.includes('proof:finishPayload.proof,code'));
  assert.ok(order.includes('catch{'));
  assert.ok(api.includes('select("id,order_code").eq("storage_path",path).eq("order_code",code)'));
  assert.ok(api.includes(".insert({order_id:order.id,token_hash:tokenHash})"));

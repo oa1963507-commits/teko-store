@@ -143,3 +143,25 @@ test("Owner dashboard tabs still work when mobile navigation activates them",()=
  events["teko-owner-signout"]();
  assert.equal(E("body").classList.values.has("owner-authenticated"),false);
 });
+
+test("Order previews read existing single and cart ZIPs without exposing artwork files",async()=>{
+ const vm=require("node:vm");
+ const source=file=>require("node:fs").readFileSync(require("node:path").join(__dirname,"..",file),"utf8");
+ const window={};
+ const context={window,Blob,TextEncoder,TextDecoder,fetch:async()=>new Response(zip)};
+ vm.createContext(context);
+ vm.runInContext(source("order-package.js"),context);
+ const blob=new Blob(["mockup"]);
+ const zip=await window.TEKO_PACKAGE.bundle([
+  {name:"mockups/TEKO-front.jpg",blob},
+  {name:"hoodies/02-XL/mockups/back.png",blob},
+  {name:"hoodies/02-XL/artwork-original/artwork.jpg",blob}
+ ]);
+ vm.runInContext(source("owner-order-previews.js"),context);
+ const images=await window.TEKO_ORDER_PREVIEWS.load("https://test.example");
+ assert.equal(images.length,2);
+ assert.equal(images[0].angle,"front");
+ assert.equal(images[0].blob.type,"image/jpeg");
+ assert.equal(images[1].name,"hoodies/02-XL/mockups/back.png");
+ assert.equal(await images[1].blob.text(),"mockup");
+});

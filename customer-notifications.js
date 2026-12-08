@@ -40,7 +40,14 @@
   }finally{clearTimeout(timeout);}
  }
  async function bind(info){
-  const token=hexToken();
+  const saved=read().find(record=>record.code===info.code);
+  if(saved)return true;
+  const pendingKey="teko-tracking-pending:"+info.code;
+  let token;
+  try{
+   token=sessionStorage.getItem(pendingKey)||hexToken();
+   sessionStorage.setItem(pendingKey,token);
+  }catch{token=hexToken();}
   const data=await request({
    action:"bind",path:info.path,size:info.size,expires:info.expires,
    proof:info.proof,code:info.code,trackingToken:token
@@ -54,7 +61,9 @@
    prev.token=token;prev.lastSeen=Number(prev.lastSeen)||0;
   }else records.unshift({code:info.code,token,created:Date.now(),lastSeen:0,
     currentStatus:"new",lastEventId:0,unread:0});
-  save();updateBadge();
+  if(!save())throw Error("Could not save tracking on this device");
+  try{sessionStorage.removeItem(pendingKey);}catch{}
+  updateBadge();
   return true;
  }
  function updateBadge(){

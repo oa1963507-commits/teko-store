@@ -35,7 +35,7 @@ function prefetchSelectedColor(colorName,targetView=view){
  // Prioritize the photo currently visible in the studio.
  void loadRealPhoto(colorName,targetView,'high');
  // Warm lightweight WebP angles later, not all four multi-MB olive PNGs.
- if(colorName==='زيتي')return;
+ if(colorName==='زيتي'||navigator.connection?.saveData||/^(slow-)?2g$/.test(navigator.connection?.effectiveType||''))return;
  let delay=350;
  for(const angle of Object.keys(ASSETS)){
   if(angle===targetView)continue;
@@ -1010,7 +1010,7 @@ async function supabaseAction(action,body){
    signal:controller.signal
   });
  }catch(error){
-  if(error.name==='AbortError')throw new Error('انتهت مهلة الاتصال بخدمة Supabase. لم يتم إرسال الطلب؛ حاول مرة أخرى.');
+  if(error.name==='AbortError')throw new Error('انتهت مهلة الاتصال بخدمة Supabase. أعد محاولة تأكيد الطلب.');
   throw new Error('تعذر الاتصال بخدمة Supabase: راجع الإنترنت أو إعدادات الأمان.');
  }finally{clearTimeout(timer)}
  let data;
@@ -1076,38 +1076,53 @@ function uploadZipWithProgress(url,zip){
   }
  });
 }
-async function uploadZipForSupabase(code,testingZip=null,orderOverride=null){
- cloudPreparedZip=testingZip||await buildOrderPackage(code,{fastCloud:true,onStage:cloudMessage});
- assertCloudNotCancelled();
- requireCloudTime(10000);
- const zip=cloudPreparedZip;
- const maxBytes=40*1024*1024;
- if(zip.size>maxBytes)throw new Error('ملف الطلب أكبر من 40 ميجابايت؛ قلّل الصور قبل الإرسال.');
- cloudMessage('جاري تجهيز رابط رفع آمن من Supabase...');
- const request=await supabaseAction('init',{size:zip.size,turnstileToken});
- assertCloudNotCancelled();
- requireCloudTime(6500);
+async function cloudCheckoutAttempt(order,artwork){
+ const {code,created,...details}=order;
+ const bytes=new TextEncoder().encode(JSON.stringify([details,artwork]));
+ const digest=await crypto.subtle.digest('SHA-256',bytes);
+ const key='teko-order-finish:'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+ let previous=null;
+ try{previous=JSON.parse(sessionStorage.getItem(key)||'null')}catch{}
+ return {key,previous};
+}
+async function uploadZipForSupabase(code,testingZip=null,orderOverride=null,attempt=null){
  const expectedOrigin=new URL(ORDER_CLOUD.supabaseOrigin).origin;
- const upload=new URL(request.uploadUrl||'');
- if(upload.protocol!=='https:'||upload.origin!==expectedOrigin||
-    !upload.pathname.startsWith('/storage/v1/object/upload/sign/teko-orders/orders/')||
-    !upload.searchParams.get('token')||
-    typeof request.path!=='string'||!/^orders\/[a-f0-9-]{36}\.zip$/.test(request.path)||
-    Number(request.size)!==zip.size||!request.proof||!request.expires){
-  throw new Error('خدمة التخزين أرجعت بيانات رفع غير صالحة.');
+ let finishPayload=attempt?.previous?.finish;
+ if(finishPayload){
+  if(finishPayload.expires<=Date.now())
+   throw Error('انتهت مهلة تأكيد الطلب '+code+'. راجع «طلباتي» أو تواصل مع المتجر قبل إعادة إرسال الطلب.');
+ }else{
+  cloudPreparedZip=testingZip||await buildOrderPackage(code,{fastCloud:true,onStage:cloudMessage});
+  assertCloudNotCancelled();
+  requireCloudTime(10000);
+  const zip=cloudPreparedZip;
+  const maxBytes=40*1024*1024;
+  if(zip.size>maxBytes)throw new Error('ملف الطلب أكبر من 40 ميجابايت؛ قلّل الصور قبل الإرسال.');
+  cloudMessage('جاري تجهيز رابط رفع آمن من Supabase...');
+  const request=await supabaseAction('init',{size:zip.size,turnstileToken});
+  assertCloudNotCancelled();
+  requireCloudTime(6500);
+  const upload=new URL(request.uploadUrl||'');
+  if(upload.protocol!=='https:'||upload.origin!==expectedOrigin||
+     !upload.pathname.startsWith('/storage/v1/object/upload/sign/teko-orders/orders/')||
+     !upload.searchParams.get('token')||
+     typeof request.path!=='string'||!/^orders\/[a-f0-9-]{36}\.zip$/.test(request.path)||
+     Number(request.size)!==zip.size||!request.proof||!request.expires){
+   throw new Error('خدمة التخزين أرجعت بيانات رفع غير صالحة.');
+  }
+  cloudMessage('جاري رفع ملف ZIP إلى التخزين الخاص (0%)...');
+  await uploadZipWithProgress(upload.toString(),zip);
+  assertCloudNotCancelled();
+  requireCloudTime(800);
+  finishPayload={path:request.path,size:zip.size,expires:request.expires,proof:request.proof};
+  if(attempt){
+   attempt.previous={code,finish:finishPayload};
+   sessionStorage.setItem(attempt.key,JSON.stringify(attempt.previous));
+  }
  }
- cloudMessage('جاري رفع ملف ZIP إلى التخزين الخاص (0%)...');
- await uploadZipWithProgress(upload.toString(),zip);
- assertCloudNotCancelled();
- requireCloudTime(800);
- cloudMessage('تم رفع الملف، جاري إصدار رابط التحميل...');
- const finishPayload={
-  path:request.path,size:zip.size,expires:request.expires,proof:request.proof
- };
- // Central order registration stays off until the private database table
- // and updated Edge Function are both deployed and tested.
+ cloudMessage('تم رفع الملف، جاري تأكيد تسجيل الطلب...');
  if(ORDER_DB_REGISTRATION){
-  finishPayload.order=orderOverride||orderObject(code);
+  finishPayload={...finishPayload,order:orderOverride||orderObject(code)};
   if(ORDER_DB_TEST){
    finishPayload.order.test=true;
    finishPayload.order.customer.name='[اختبار] '+finishPayload.order.customer.name;
@@ -1137,8 +1152,8 @@ async function uploadZipForSupabase(code,testingZip=null,orderOverride=null){
  if(ORDER_DB_REGISTRATION&&result.registered===true&&window.TEKO_CUSTOMER_NOTIFICATIONS){
   try{
    const tracked=await window.TEKO_CUSTOMER_NOTIFICATIONS.bind({
-    path:request.path,size:zip.size,expires:request.expires,
-    proof:request.proof,code
+    path:finishPayload.path,size:finishPayload.size,expires:finishPayload.expires,
+    proof:finishPayload.proof,code
    });
    if(tracked)cloudMessage('✓ تم تسجيل الأوردر وتفعيل متابعته من صفحة «طلباتي».');
   }catch{
@@ -1147,8 +1162,8 @@ async function uploadZipForSupabase(code,testingZip=null,orderOverride=null){
  }
  return link.toString();
 }
-async function uploadZipForOrder(code){
- if(ORDER_CLOUD.provider==='supabase')return uploadZipForSupabase(code);
+async function uploadZipForOrder(code,order,attempt){
+ if(ORDER_CLOUD.provider==='supabase')return uploadZipForSupabase(code,null,order,attempt);
  // Legacy Cloudflare Worker path remains available only when explicitly configured.
  const zip=await buildOrderPackage(code);
  if(zip.size>20*1024*1024)throw new Error('ملف الطلب أكبر من 20 ميجابايت.');
@@ -1176,7 +1191,7 @@ $('whatsappBtn').addEventListener('click',async()=>{
   return;
  }
  if(!validateOrder()||packageBusy)return;
- const code=orderCode();
+ let code=orderCode();
  if(!CLOUD_ACTIVE){
   await prepareTemporaryCheckout(code);
   return;
@@ -1202,7 +1217,11 @@ $('whatsappBtn').addEventListener('click',async()=>{
  const button=$('whatsappBtn'),oldLabel=button.textContent;
  button.disabled=false;button.textContent='إلغاء رفع الطلب';
  try{
-  const link=await uploadZipForOrder(code);
+  const order=orderObject(code);
+  const attempt=ORDER_DB_REGISTRATION&&!ORDER_DB_TEST?await cloudCheckoutAttempt(order,designs):null;
+  if(attempt?.previous)code=attempt.previous.code;
+  order.code=code;
+  const link=await uploadZipForOrder(code,order,attempt);
   recordOrder(code);
   if(ORDER_DB_TEST){
    cloudMessage('✓ تم تسجيل طلب الاختبار رقم '+code+' في قاعدة بيانات Supabase خلال '+
@@ -1223,8 +1242,8 @@ $('whatsappBtn').addEventListener('click',async()=>{
    try{
     saveBlob(cloudPreparedZip,'TEKO-ORDER-'+code+'.zip');
     if(tab&&!tab.closed)tab.close();
-    cloudMessage('الأوردر غير مسجّل في قاعدة البيانات، لذلك لم نفتح واتساب تلقائيًا. نزّلنا ZIP كنسخة احتياطية وحافظنا على تصميمك. أعد محاولة تأكيد الأوردر. السبب: '+(error.message||'خطأ مؤقت'));
-    notify('الأوردر لم يتسجّل بعد؛ حاول مرة تانية، وملف ZIP محفوظ احتياطيًا.');
+    cloudMessage('تسجيل الأوردر لسه ما اتأكدش، لذلك لم نفتح واتساب تلقائيًا. نزّلنا ZIP كنسخة احتياطية وحافظنا على تصميمك. أعد محاولة تأكيد الأوردر. السبب: '+(error.message||'خطأ مؤقت'));
+    notify('تسجيل الأوردر لسه ما اتأكدش؛ حاول مرة تانية، وملف ZIP محفوظ احتياطيًا.');
    }catch(fallbackError){
     if(tab&&!tab.closed)tab.close();
     cloudMessage('فشل الرفع والتجهيز البديل: '+(fallbackError.message||''));

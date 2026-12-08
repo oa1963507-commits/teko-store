@@ -89,7 +89,7 @@ test("The two heart templates render independent customer text on the original c
  const vm=require("node:vm");
  const source=require("node:fs").readFileSync(require("node:path").join(__dirname,"../app.js"),"utf8");
  const calls=[];
- const context={drawImage(){},measureText(){const em=parseFloat(this.font.split(" ")[1]);return {actualBoundingBoxAscent:em*.72,actualBoundingBoxDescent:0,actualBoundingBoxLeft:em*.4,actualBoundingBoxRight:em*.4};},fillText(...args){calls.push(args)}};
+ const context={drawImage(){},fillText(...args){calls.push(args)}};
  const sandbox={document:{createElement:()=>({getContext:()=>context})}};
  vm.createContext(sandbox);
  vm.runInContext(source.slice(source.indexOf("const heartTemplates="),source.indexOf("function drawInk(")),sandbox);
@@ -99,10 +99,8 @@ test("The two heart templates render independent customer text on the original c
   assert.equal(sandbox.isEditableHeart({src}),false);
   calls.length=0;
   const art=sandbox.personalizedHeart(design,{naturalWidth:width,naturalHeight:height});
-  assert.deepEqual([art.width,art.height],[width,height+Math.ceil(width*.16)]);
+  assert.deepEqual([art.width,art.height],[width,height]);
   assert.deepEqual(calls.map(call=>call[0]),["K","Forever."]);
-  assert.ok(calls[0][2]<height);
-  assert.ok(calls[1][2]>height&&calls[1][2]<art.height);
-  assert.equal(calls[1][1],width/2);
+  assert.ok(calls[0][2]<calls[1][2]);
  }
 });

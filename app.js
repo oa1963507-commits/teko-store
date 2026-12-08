@@ -206,14 +206,14 @@ function artFor(d){
 }
 function drawInk(target,photo,targetView,quality){
  for(const d of designs.filter(item=>item.view===targetView)){
-  const art=artFor(d);
+  const art=d.kind==='image'?inkAsset(d.src):artFor(d);
   if(art)window.TEKO_FABRIC.print(target,photo,art,getBounds(d),quality);
  }
 }
 function paintInk(){
  printCtx.clearRect(0,0,1122,1402);
  if(!(color[0]==='زيتي'?photoCache[view]:colorPhotoCache[realPhotoKey(color[0],view)]))return;
- drawInk(printCtx,canvas,view,false);
+ drawInk(printCtx,canvas,view,!dragging);
 }
 function scheduleInk(){
  if(inkScheduled)return;inkScheduled=true;
@@ -385,7 +385,11 @@ function renderEditTools(){
   'المختار: '+(d.sourceName||d.text)+' — '+VIEW_NAMES[d.view]+' · '+d.w.toFixed(1)+' × '+d.h.toFixed(1)+' سم'
   :'اختار تصميمًا للتحكم فيه.';
  $('selectedTextTools').hidden=!textSelected;
+ const stageText=$('stageTextContent');
+ $('stageTextTools').hidden=!textSelected||!showTools;
+ stageText.disabled=!textSelected||!showTools;
  if(textSelected){
+  if(document.activeElement!==stageText)stageText.value=d.text||'';
   $('selectedTextContent').value=d.text||'';
   $('selectedFont').value=d.font||'Impact';
   $('selectedTextColor').value=d.color||'#ffffff';
@@ -472,13 +476,19 @@ $('clearDesigns').addEventListener('click',()=>{
 });
 // Only the selected text is edited. Newly added text continues to use the text tab defaults.
 let editSession=null;
-function applyTextSetting(prop,value){
+function applyTextSetting(prop,value,source){
  const d=current();if(!d||d.kind!=='text')return;
  if(prop==='text'&&!(value||'').trim())return;
  const key=d.id+':'+prop;
  if(editSession!==key){snapshot();editSession=key}
  d[prop]=value;
- if(prop==='text')d.sourceName='كتابة: '+value.slice(0,25);
+ if(prop==='text'){
+  d.sourceName='كتابة: '+value.slice(0,25);
+  for(const id of ['stageTextContent','selectedTextContent']){
+   const field=$(id);
+   if(field!==source)field.value=value;
+  }
+ }
  if(prop==='font'){$('selectedFont').value=value;$('font').value=value}
  if(prop==='color'){$('selectedTextColor').value=value;$('textColor').value=value}
  if(prop==='fontScale'){$('selectedFontScaleValue').textContent=Math.round(value*100)+'%'}
@@ -487,11 +497,15 @@ function applyTextSetting(prop,value){
 }
 function bindTextInput(id,property,convert){
  const element=$(id);
- element.addEventListener('input',e=>applyTextSetting(property,convert?convert(e.target.value):e.target.value));
+ element.addEventListener('input',e=>applyTextSetting(property,convert?convert(e.target.value):e.target.value,e.target));
  element.addEventListener('change',()=>{editSession=null});
- element.addEventListener('blur',()=>{editSession=null});
+ element.addEventListener('blur',()=>{
+  editSession=null;
+  if(property==='text'&&!element.value.trim())element.value=current()?.text||'';
+ });
 }
 bindTextInput('selectedTextContent','text');
+bindTextInput('stageTextContent','text');
 bindTextInput('selectedFont','font');
 bindTextInput('font','font');
 bindTextInput('selectedTextColor','color');
@@ -577,8 +591,7 @@ $('quickDesignMenu').addEventListener('click',e=>{
  const d=current();if(!d)return;
  if(action==='text'){
   closeQuickMenu();
-  $('selectedTextTools').scrollIntoView({behavior:'smooth',block:'center'});
-  $('selectedTextContent').focus({preventScroll:true});
+  $('stageTextContent').focus();
   return;
  }
  closeQuickMenu();
@@ -652,7 +665,7 @@ async function makePreview(targetView=view,format='image/png',quality=0.92){
  const im=await loadRealPhoto(color[0],targetView,'high');
  if(!im)throw new Error('صورة اللون لم تُحمّل بعد');
  for(const d of designs.filter(x=>x.view===targetView&&x.kind==='image')){
-  if(!inkAsset(d.src))await loadAsset(d.src);
+  if(!inkAsset(d.src))inkCache.set(d.src,{image:await loadAsset(d.src),loaded:true});
  }
  const photo=document.createElement('canvas');photo.width=1122;photo.height=1402;
  const base=photo.getContext('2d');base.drawImage(im,0,0,1122,1402);

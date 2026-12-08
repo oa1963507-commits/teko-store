@@ -9,10 +9,11 @@
  function print(output,hoodie,artwork,bounds,highQuality=false){
   const x=bounds.x*1122,y=bounds.y*1402,w=bounds.w*1122,h=bounds.h*1402;
   if(!artwork||!(w>1&&h>1))return;
-  // Fast drag preview; full-resolution output on download.
+  // Keep drag responsive and restore full resolution when the artwork is stationary.
   const scale=highQuality?1:Math.min(1,440/Math.max(w,h));
   const W=Math.max(3,Math.round(w*scale)),H=Math.max(3,Math.round(h*scale));
   const source=makeCanvas(W,H),sourceCtx=source.getContext('2d',{willReadFrequently:true});
+  if(highQuality)sourceCtx.imageSmoothingQuality='high';
   sourceCtx.drawImage(artwork,0,0,W,H);
   const pad=Math.max(16,Math.round(Math.min(W,H)*.09));
   const pw=W+pad*2,ph=H+pad*2,sx=W/w,sy=H/h;
@@ -75,5 +76,5 @@
    output.drawImage(artwork,x,y,w,h);
   }
  }
- window.TEKO_FABRIC={print,version:7};
+ window.TEKO_FABRIC={print,version:8};
 })();

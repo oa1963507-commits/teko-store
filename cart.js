@@ -181,7 +181,7 @@ function route(){
  if(routeName==="checkout")setTimeout(()=>$("checkout").scrollIntoView({behavior:"smooth",block:"start"}),120);
 }
 function designInfo(d){
- return {view:d.view,kind:d.kind,name:String(d.sourceName||"").slice(0,60),
+ return {...(isEditableHeart(d)?{letter:d.letter,phrase:d.phrase}:{}),view:d.view,kind:d.kind,name:String(d.sourceName||"").slice(0,60),
   text:d.kind==="text"?String(d.text||"").slice(0,90):null,
   widthCm:+Number(d.w).toFixed(2),heightCm:+Number(d.h).toFixed(2),
   x:+Number(d.x).toFixed(4),y:+Number(d.y).toFixed(4),
@@ -305,10 +305,13 @@ async function submit(){
  try{
   code="TK-"+Date.now().toString().slice(-10);
   const order=payload(code);
-  zip=await bundleCart(code,order);cloudPreparedZip=zip;
+  const attempt=CLOUD_ACTIVE&&ORDER_DB_REGISTRATION?await cloudCheckoutAttempt(order,items.map(item=>item.designs)):null;
+  if(attempt?.previous)code=attempt.previous.code;
+  order.code=code;
+  if(!attempt?.previous){zip=await bundleCart(code,order);cloudPreparedZip=zip;}
   assertCloudNotCancelled();
   let link="";
-  if(CLOUD_ACTIVE)link=await uploadZipForSupabase(code,zip,order);
+  if(CLOUD_ACTIVE)link=await uploadZipForSupabase(code,zip,order,attempt);
   else saveBlob(zip,"TEKO-ORDER-"+code+".zip");
   assertCloudNotCancelled();
   const wa="https://wa.me/201557229102?text="+encodeURIComponent(message(code,link));
@@ -320,8 +323,8 @@ async function submit(){
    try{
     saveBlob(zip,"TEKO-ORDER-"+code+".zip");
     if(tab&&!tab.closed)tab.close();
-    cloudMessage("الأوردر لم يتسجّل في قاعدة البيانات؛ لم يتم فتح واتساب تلقائيًا. ملف ZIP محفوظ كاحتياطي والسلة كما هي. حاول تأكيد الطلب مرة أخرى. السبب: "+(error.message||"خطأ مؤقت"));
-    notify("طلب السلة غير مسجّل؛ حاول تاني، والسلة محفوظة.");
+    cloudMessage("تسجيل الأوردر لسه ما اتأكدش؛ لم يتم فتح واتساب تلقائيًا. ملف ZIP محفوظ كاحتياطي والسلة كما هي. حاول تأكيد الطلب مرة أخرى. السبب: "+(error.message||"خطأ مؤقت"));
+    notify("تسجيل طلب السلة لسه ما اتأكدش؛ حاول تاني، والسلة محفوظة.");
    }catch{if(tab&&!tab.closed)tab.close();cloudMessage("فشل تجهيز السلة: "+error.message)}
   }else{if(tab&&!tab.closed)tab.close();cloudMessage("لم يكتمل طلب السلة: "+error.message)}
  }finally{

@@ -38,36 +38,20 @@ self.addEventListener("push",event=>{
   if(!p||p.data?.type!=="TEKO_OWNER_PUSH")return;
   const id=Number(p.data.id)||0;
   const body=String(p.body||"وصل إشعار جديد للمتجر").slice(0,150);
-  const unread=Math.max(0,Math.min(999,Number(p.data.unreadCount)||0));
-  // Set the installed PWA's home-screen badge where supported. Some Android
-  // launchers show a dot rather than a numeric badge (OS limitation).
-  try{
-   if(unread>0&&typeof self.registration.setAppBadge==="function")
-    await self.registration.setAppBadge(unread);
-   else if(unread===0&&typeof self.registration.clearAppBadge==="function")
-    await self.registration.clearAppBadge();
-   else if(unread>0&&typeof self.navigator?.setAppBadge==="function")
-    await self.navigator.setAppBadge(unread);
-  }catch{}
-
-  // Badge is driven by the backend unread count, even while the PWA is closed.
-  const badgeCount=Number(p.badgeCount);
+  const badgeCount=p.badgeCount??p.data.unreadCount;
   if(Number.isInteger(badgeCount)&&badgeCount>=0){
    try{
-    if(badgeCount===0)await self.navigator.clearAppBadge?.();
-    else await self.navigator.setAppBadge?.(Math.min(999,badgeCount));
-   }catch{
-    // Some Android launchers do not support numeric PWA app badges.
-   }
-  }else{
-   try{await self.navigator.setAppBadge?.();}catch{}
+    const api=typeof self.registration.setAppBadge==="function"?self.registration:self.navigator;
+    if(badgeCount===0)await api?.clearAppBadge?.();
+    else await api?.setAppBadge?.(Math.min(999,badgeCount));
+   }catch{}
   }
   const pages=await self.clients.matchAll({type:"window",includeUncontrolled:true});
   const focused=pages.filter(page=>{
    try{
     const url=new URL(page.url);
     return url.origin===self.location.origin &&
-     url.pathname.endsWith("/owner.html") &&
+     /\/owner(?:\.html)?\/?$/.test(url.pathname) &&
      page.visibilityState==="visible" && page.focused;
    }catch{return false}
   });
@@ -92,7 +76,7 @@ self.addEventListener("notificationclick",event=>{
  event.waitUntil((async()=>{
   const pages=await self.clients.matchAll({type:"window",includeUncontrolled:true});
   const owner=pages.find(page=>{
-   try{return new URL(page.url).pathname.endsWith("/owner.html")}catch{return false}
+   try{return /\/owner(?:\.html)?\/?$/.test(new URL(page.url).pathname)}catch{return false}
   });
   if(owner){await owner.focus();return}
   await self.clients.openWindow(new URL("./owner.html",self.registration.scope).href);
@@ -102,6 +86,9 @@ self.addEventListener("notificationclick",event=>{
 self.addEventListener("message",event=>{
  if(event.data?.type!=="TEKO_OWNER_CLEAR_BADGE")return;
  event.waitUntil((async()=>{
-  try{await self.navigator.clearAppBadge?.();}catch{}
+  try{
+   const api=typeof self.registration.clearAppBadge==="function"?self.registration:self.navigator;
+   await api?.clearAppBadge?.();
+  }catch{}
  })());
 });

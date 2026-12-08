@@ -76,7 +76,7 @@
    card.append(artwork(item));
    const info=document.createElement("div");info.className="gallery-card-info";
    const title=document.createElement("h3");title.textContent=item.title;
-   const note=document.createElement("p");note.textContent=item.category+" · "+(item.kind==="text"?"قابل لتعديل اللون والحجم":"ملف تصميم جاهز");
+   const note=document.createElement("p");note.textContent=item.category+" · "+(item.kind==="text"?"كتابة قابلة للتعديل":"ملف تصميم جاهز");
    const actions=document.createElement("div");actions.className="gallery-card-actions";
    actions.append(button("معاينة","gallery-see","galleryOpen",item.id),
     button("استخدم التصميم","gallery-try","galleryAdd",item.id));
@@ -102,7 +102,7 @@
  function openPreview(item){
   previewItem=item;previewTitle.textContent=item.title;
   previewNote.textContent=item.category+" · "+
-   (item.kind==="text"?"العبارة ممكن تعدّل مكانها ومقاسها ولونها في الاستوديو.":"تقدر تتحكم في الحجم والمكان من الاستوديو.");
+   (item.kind==="text"?"تقدر تعدّل الكتابة مباشرة من معاينة الهودي، وتغيّر مكانها ومقاسها ولونها.":"تقدر تتحكم في الحجم والمكان من الاستوديو.");
   previewArt.replaceChildren(artwork(item));status.textContent="";
   dialog.showModal();previewClose.focus();
  }

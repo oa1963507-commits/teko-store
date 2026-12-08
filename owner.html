@@ -38,7 +38,7 @@ th{background:#fafafd;font-size:12px}tr:last-child td{border-bottom:0}
 code{direction:ltr;display:inline-block;background:#f3f3f4;padding:3px 6px;border-radius:4px}
 .badge{background:#f5e9eb;border-radius:30px;padding:5px 9px;font-size:11px;display:inline-block}
 .status-select{max-width:170px}.actions{display:flex;gap:7px;flex-wrap:wrap}.actions button{padding:8px 10px;font-size:12px}
-#detailPanel{background:#fff}.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 20px}.detail-grid p{margin:3px 0;word-break:break-word}
+#orderPreviews{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}#orderPreviews figure{margin:0}#orderPreviews img{display:block;width:100%;height:auto}#detailPanel{background:#fff}.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 20px}.detail-grid p{margin:3px 0;word-break:break-word}
 footer{max-width:1200px;margin:30px auto;padding:12px 18px;color:var(--muted);font-size:12px}
 .owner-tabs{display:flex;gap:9px;flex-wrap:wrap;margin:0 0 18px}
 .owner-tabs button{background:#fff;border:1px solid var(--edge);color:var(--ink);padding:12px 21px}
@@ -330,6 +330,8 @@ a.contact-link{color:#ae1d3b;text-decoration:underline}
   <div class="row between"><h2>تفاصيل الطلب</h2><button id="closeDetail" class="alt" type="button">إغلاق</button></div>
   <div class="detail-grid" id="detailContent"></div>
   <h3>عناصر التصميم</h3><div id="designDetails"></div>
+  <button id="previewOrderBtn" class="alt" type="button" hidden>عرض معاينات الهوديز</button>
+  <div id="orderPreviews" aria-live="polite"></div>
   <p class="muted">رابط ZIP يتجدد عند الطلب؛ قد تُحذف ملفات ZIP يدويًا قبل 7 أيام أو تلقائيًا بعدها، مع بقاء بيانات الطلب.</p>
  </section>
 </section>
@@ -338,7 +340,8 @@ a.contact-link{color:#ae1d3b;text-decoration:underline}
 <footer>TEKO STORE · لوحة إدارة خاصة · الأرقام الظاهرة من العميل عروض سعر مبدئية وليست مدفوعات مؤكدة</footer>
 <script src="owner-config.js?v=31"></script>
 <script src="owner-auth.js?v=54"></script>
-<script src="owner.js?v=54"></script>
+<script src="owner-order-previews.js?v=1"></script>
+<script src="owner.js?v=55"></script>
 <script src="owner-notifications.js?v=56"></script>
 <script src="owner-sound.js?v=58"></script>
 <script src="owner-push.js?v=52"></script>

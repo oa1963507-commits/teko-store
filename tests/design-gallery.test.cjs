@@ -34,7 +34,7 @@ test("Page exposes searchable filters, preview and add-to-studio buttons",()=>{
  assert.ok(gallery.includes("renderCategories()"));
  assert.ok(gallery.includes('window.TEKO_GALLERY_USE(item)'));
  assert.ok(html.includes('href="#gallery" data-route="gallery"'));
- assert.ok(html.includes('src="design-gallery.js?v=48"'));
+ assert.match(html,/src="design-gallery\.js\?v=\d+"/);
  assert.ok(html.includes('href="design-gallery.css?v=48"'));
 });
 test("Gallery route is distinct from legacy #designs studio tab",()=>{
@@ -58,4 +58,49 @@ test("Mobile grid and four tabs remain responsive",()=>{
  assert.match(style,/\.mobile-dock\{grid-template-columns:repeat\(4/);
  assert.match(style,/@media\(max-width:850px\)/);
  assert.match(style,/\.gallery-grid-public/);
+});
+
+test("Editing stage text updates the selected template in place",()=>{
+ const vm=require("node:vm");
+ const artwork={id:"g1",kind:"text",view:"front",text:"TEKO",font:"Impact",x:.4,w:15};
+ const fields=new Map();
+ let snapshots=0,paints=0,draftChanges=0;
+ const context={
+  current:()=>artwork,VIEW_NAMES:{front:"الأمام"},
+  $:id=>{if(!fields.has(id))fields.set(id,{});return fields.get(id);},
+  snapshot:()=>snapshots++,scheduleInk:()=>paints++,
+  window:{TEKO_DRAFT:{changed:()=>draftChanges++}}
+ };
+ const source=require("node:fs").readFileSync(require("node:path").join(__dirname,"../app.js"),"utf8");
+ vm.createContext(context);
+ vm.runInContext(source.slice(source.indexOf("let editSession=null"),source.indexOf("function bindTextInput")),context);
+ context.applyTextSetting("text","عمر",context.$("stageTextContent"));
+ context.applyTextSetting("text","عمر مارو",context.$("stageTextContent"));
+ assert.equal(artwork.text,"عمر مارو");
+ assert.equal(context.$("selectedTextContent").value,"عمر مارو");
+ assert.equal(artwork.id,"g1");
+ assert.equal(artwork.x,.4);
+ assert.equal(artwork.w,15);
+ assert.equal(artwork.font,"Impact");
+ assert.deepEqual([snapshots,paints,draftChanges],[1,2,2]);
+});
+
+test("The two heart templates render independent customer text on the original canvas",()=>{
+ const vm=require("node:vm");
+ const source=require("node:fs").readFileSync(require("node:path").join(__dirname,"../app.js"),"utf8");
+ const calls=[];
+ const context={drawImage(){},fillText(...args){calls.push(args)}};
+ const sandbox={document:{createElement:()=>({getContext:()=>context})}};
+ vm.createContext(sandbox);
+ vm.runInContext(source.slice(source.indexOf("const heartTemplates="),source.indexOf("function drawInk(")),sandbox);
+ for(const [src,width,height] of [["assets/design-gallery/001-25-10-2026.png",680,772],["assets/design-gallery/030-layer-1.png",497,770]]){
+  const design={src,letter:"K",phrase:"Forever."};
+  assert.ok(sandbox.isEditableHeart(design));
+  assert.equal(sandbox.isEditableHeart({src}),false);
+  calls.length=0;
+  const art=sandbox.personalizedHeart(design,{naturalWidth:width,naturalHeight:height});
+  assert.deepEqual([art.width,art.height],[width,height]);
+  assert.deepEqual(calls.map(call=>call[0]),["K","Forever."]);
+  assert.ok(calls[0][2]<calls[1][2]);
+ }
 });

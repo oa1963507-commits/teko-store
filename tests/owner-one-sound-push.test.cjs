@@ -50,7 +50,7 @@ test("Two distinct notifications produce two plays of the same sound, not one fo
  const localStorage={getItem:k=>stored.get(k)||null,setItem:(k,v)=>stored.set(k,v)};
  const document={getElementById:node,visibilityState:"visible",addEventListener(){}};
  vm.runInNewContext(sound,{window,document,Audio:FakeAudio,localStorage,
-  CustomEvent,fetch:async()=>({ok:true}),URL,
+  CustomEvent,fetch:async()=>({ok:true}),URL,Blob,
  });
  window.dispatchEvent(new CustomEvent("teko-owner-signin"));
  await new Promise(resolve=>setImmediate(resolve));
@@ -75,7 +75,7 @@ test("First unread order can chime once and owner badge reflects server unread e
  assert.ok(notify.includes("nativeAlert(e)"));
  assert.ok(notify.includes("navigator.setAppBadge(number)"));
  assert.ok(notify.includes("navigator.clearAppBadge()"));
- assert.ok(sw.includes("registration.setAppBadge(unread)"));
+ assert.ok(sw.includes("api?.setAppBadge?.(Math.min(999,badgeCount))"));
 });
 test("Encrypted background Web Push uses the same OS sound for each notification",()=>{
  assert.ok(push.includes("Notification.requestPermission()"));
@@ -90,4 +90,28 @@ test("Encrypted background Web Push uses the same OS sound for each notification
  assert.ok(sw.includes('self.registration.showNotification'));
  assert.ok(sw.includes('silent:p.silent===true'));
  assert.ok(!sw.includes("caches.open("));
+});
+
+test("Focused redirected owner page handles the alert without an extra system notification",async()=>{
+ const listeners=new Map();
+ const badges=[],messages=[],notifications=[];
+ const self={
+  location:{origin:"https://teko-store.pages.dev"},
+  addEventListener:(type,listener)=>listeners.set(type,listener),
+  registration:{setAppBadge:async value=>badges.push(value),showNotification:async(...args)=>notifications.push(args)},
+  clients:{matchAll:async()=>[{
+   url:"https://teko-store.pages.dev/owner",visibilityState:"visible",focused:true,
+   postMessage:message=>messages.push(message)
+  }]}
+ };
+ vm.runInNewContext(sw,{self,URL});
+ let work;
+ listeners.get("push")({
+  data:{json:()=>({badgeCount:2,data:{type:"TEKO_OWNER_PUSH",id:1,unreadCount:1}})},
+  waitUntil:promise=>{work=promise;}
+ });
+ await work;
+ assert.deepEqual(badges,[2]);
+ assert.equal(messages.length,1);
+ assert.equal(notifications.length,0);
 });

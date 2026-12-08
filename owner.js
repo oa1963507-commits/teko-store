@@ -18,6 +18,9 @@ const state={token:null,expiresAt:0,page:0,total:0,items:[],busy:false,customerP
 function tell(text){$("message").textContent=text;}
 function showLogin(message=""){
  state.token=null;state.expiresAt=0;state.items=[];
+ resetOrderPreviews();
+ detailOrderId=null;
+ $("detailPanel").hidden=true;
  auth?.forget();
  window.dispatchEvent(new Event("teko-owner-signout"));
  $("loginPanel").hidden=false;$("appPanel").hidden=true;$("loginPassword").value="";
@@ -138,14 +141,55 @@ async function list(){
   render();tell("");
  }catch(error){tell("خطأ: "+error.message);}
 }
+let previewRequest=null,previewUrls=[];
+function resetOrderPreviews(){
+ previewRequest?.abort();
+ previewRequest=null;
+ for(const url of previewUrls)URL.revokeObjectURL(url);
+ previewUrls=[];
+ $("orderPreviews").replaceChildren();
+}
+function zipDownloadUrl(value){
+ const link=new URL(value);
+ if(link.origin!==new URL(project).origin||
+    !/^\/storage\/v1\/object\/sign\/teko-orders\/orders\/[a-f0-9-]{36}\.zip$/.test(link.pathname))
+  throw Error("خدمة التخزين أرجعت رابطًا غير صالح.");
+ return link;
+}
+async function previewOrder(id){
+ resetOrderPreviews();
+ const root=$("orderPreviews");
+ const request=new AbortController();
+ previewRequest=request;
+ root.textContent="جاري تحميل معاينات الطلب...";
+ const timeout=setTimeout(()=>request.abort(),30000);
+ try{
+  const data=await call("download",{id});
+  const images=await window.TEKO_ORDER_PREVIEWS.load(zipDownloadUrl(data.downloadUrl),request.signal);
+  if(previewRequest!==request)return;
+  root.replaceChildren();
+  if(!images.length){root.textContent="ملف الطلب لا يحتوي على معاينات مدعومة.";return;}
+  const names={front:"أمام",back:"خلف",left:"جانب 1",right:"جانب 2"};
+  for(const {name,angle,blob} of images){
+   const index=name.match(/^hoodies\/(\d+)/)?.[1];
+   const label=(index?"هودي "+Number(index)+" — ":"")+names[angle];
+   const figure=document.createElement("figure");
+   const image=document.createElement("img");
+   const caption=document.createElement("figcaption");
+   const url=URL.createObjectURL(blob);
+   previewUrls.push(url);
+   image.src=url;image.alt=label;image.loading="lazy";caption.textContent=label;
+   figure.append(image,caption);root.append(figure);
+  }
+ }catch{
+  if(previewRequest===request)root.textContent="تعذّر تحميل المعاينات. تقدر تحاول تاني أو تستخدم زر تحميل ZIP.";
+ }finally{clearTimeout(timeout);}
+}
 async function downloadZip(id){
  const tab=window.open("about:blank","_blank");
  try{
   const data=await call("download",{id});
-  const link=new URL(data.downloadUrl);
-  if(link.origin!==new URL(project).origin||
-     !link.pathname.startsWith("/storage/v1/object/sign/teko-orders/orders/"))
-    throw Error("خدمة التخزين أرجعت رابطًا غير صالح.");
+  const link=zipDownloadUrl(data.downloadUrl);
   if(tab&&!tab.closed){tab.opener=null;tab.location.replace(link.toString());}
   else window.location.assign(link.toString());
   tell("تم إنشاء رابط تنزيل آمن مدته 15 دقيقة.");
@@ -157,13 +201,19 @@ function addFact(root,label,value){
  const text=document.createElement("span");text.textContent=value==null?"—":String(value);
  block.append(strong,text);root.append(block);
 }
+let detailOrderId=null;
 async function openDetail(id){
+ detailOrderId=id;
+ resetOrderPreviews();
+ $("previewOrderBtn").hidden=true;
  const pane=$("detailPanel"),grid=$("detailContent"),designs=$("designDetails");
  pane.hidden=false;grid.replaceChildren();designs.replaceChildren();
  addFact(grid,"الحالة","جاري تحميل التفاصيل...");
  pane.scrollIntoView({behavior:"smooth",block:"start"});
  try{
   const data=await call("detail",{id}),o=data.order,details=o.order_payload||{};
+  if(detailOrderId!==id)return;
+  $("previewOrderBtn").hidden=false;
   grid.replaceChildren();
   const facts=[
    ["رقم الطلب",o.order_code],["التاريخ",formatDate(o.created_at)],
@@ -205,7 +255,7 @@ async function openDetail(id){
     " — الموضع "+(d.relativePosition?.x??"—")+" / "+(d.relativePosition?.y??"—");
    designs.append(block);
   }
- }catch(error){grid.replaceChildren();addFact(grid,"خطأ",error.message);}
+ }catch(error){if(detailOrderId===id){grid.replaceChildren();addFact(grid,"خطأ",error.message);}}
 }
 // V28 reporting UI: all data comes from the authenticated owner-only API.
 function renderDashboard(d){
@@ -519,7 +569,12 @@ $("logoutButton").addEventListener("click",async()=>{
 $("filterForm").addEventListener("submit",event=>{event.preventDefault();state.page=0;list();});
 $("prevPage").addEventListener("click",()=>{if(state.page>0){state.page--;list();}});
 $("nextPage").addEventListener("click",()=>{if((state.page+1)*25<state.total){state.page++;list();}});
-$("closeDetail").addEventListener("click",()=>{$("detailPanel").hidden=true;});
+$("previewOrderBtn").addEventListener("click",()=>{if(detailOrderId)void previewOrder(detailOrderId);});
+$("closeDetail").addEventListener("click",()=>{
+ detailOrderId=null;
+ resetOrderPreviews();
+ $("detailPanel").hidden=true;
+});
 $("reportPeriod").addEventListener("change",refreshDashboard);
 $("refreshReports").addEventListener("click",refreshDashboard);
 $("tabOrders").addEventListener("click",()=>showSection("orders"));

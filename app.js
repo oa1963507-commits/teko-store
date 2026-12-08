@@ -35,7 +35,7 @@ function prefetchSelectedColor(colorName,targetView=view){
  // Prioritize the photo currently visible in the studio.
  void loadRealPhoto(colorName,targetView,'high');
  // Warm lightweight WebP angles later, not all four multi-MB olive PNGs.
- if(colorName==='زيتي')return;
+ if(colorName==='زيتي'||navigator.connection?.saveData||/^(slow-)?2g$/.test(navigator.connection?.effectiveType||''))return;
  let delay=350;
  for(const angle of Object.keys(ASSETS)){
   if(angle===targetView)continue;
@@ -204,16 +204,37 @@ function artFor(d){
  }
  return c;
 }
+const heartTemplates={
+ 'assets/design-gallery/001-25-10-2026.png':{letter:'A',phrase:'My heart is yours.',x:315,y:301,width:288,height:149},
+ 'assets/design-gallery/030-layer-1.png':{letter:'M',phrase:'Only you.',x:277.5,y:188,width:65,height:93}
+};
+function personalizedHeart(d,image){
+ if(!image)return null;
+ const layout=heartTemplates[d.src];
+ const art=document.createElement('canvas');
+ art.width=image.naturalWidth;art.height=image.naturalHeight;
+ const context=art.getContext('2d');
+ context.drawImage(image,0,0);
+ context.fillStyle='#ffffff';context.textAlign='center';context.textBaseline='middle';
+ context.font='bold '+Math.round(layout.height*.64)+'px Georgia,serif';
+ context.fillText(d.letter,layout.x,layout.y+layout.height*.36,layout.width);
+ context.font=Math.round(layout.height*.20)+'px Georgia,serif';
+ context.fillText(d.phrase,layout.x,layout.y+layout.height*.84,layout.width);
+ return art;
+}
+function isEditableHeart(d){
+ return !!d&&Object.hasOwn(heartTemplates,d.src)&&typeof d.letter==='string'&&typeof d.phrase==='string';
+}
 function drawInk(target,photo,targetView,quality){
  for(const d of designs.filter(item=>item.view===targetView)){
-  const art=artFor(d);
-  if(art)window.TEKO_FABRIC.print(target,photo,art,getBounds(d),quality);
+  const art=d.kind==='image'?inkAsset(d.src):artFor(d);
+  if(art)window.TEKO_FABRIC.print(target,photo,isEditableHeart(d)?personalizedHeart(d,art):art,getBounds(d),quality);
  }
 }
 function paintInk(){
  printCtx.clearRect(0,0,1122,1402);
  if(!(color[0]==='زيتي'?photoCache[view]:colorPhotoCache[realPhotoKey(color[0],view)]))return;
- drawInk(printCtx,canvas,view,false);
+ drawInk(printCtx,canvas,view,!dragging);
 }
 function scheduleInk(){
  if(inkScheduled)return;inkScheduled=true;
@@ -282,6 +303,8 @@ function addDesign(d){
   sourceName:d.sourceName||'تصميم',text:d.text||'',font:d.font||'Impact',fontWeight:Number(d.fontWeight)||900,fontScale:Number(d.fontScale)||1,color:d.color||'#ffffff',
   x:sleeve?.435:.425,y:sleeve?.415:.355,w,h,ratio:aspect,keepRatio:true
  };
+ const template=heartTemplates[newItem.src];
+ if(template){newItem.letter=template.letter;newItem.phrase=template.phrase;}
  designs.push(newItem);
  selectedId=newItem.id;
  renderAll();
@@ -384,8 +407,17 @@ function renderEditTools(){
  $('selectedLabel').textContent=selected?
   'المختار: '+(d.sourceName||d.text)+' — '+VIEW_NAMES[d.view]+' · '+d.w.toFixed(1)+' × '+d.h.toFixed(1)+' سم'
   :'اختار تصميمًا للتحكم فيه.';
+ $('heartTextTools').hidden=!isEditableHeart(d)||!showTools;
+ if(isEditableHeart(d)){
+  $('heartLetter').value=d.letter;
+  $('heartPhrase').value=d.phrase;
+ }
  $('selectedTextTools').hidden=!textSelected;
+ const stageText=$('stageTextContent');
+ $('stageTextTools').hidden=!textSelected||!showTools;
+ stageText.disabled=!textSelected||!showTools;
  if(textSelected){
+  if(document.activeElement!==stageText)stageText.value=d.text||'';
   $('selectedTextContent').value=d.text||'';
   $('selectedFont').value=d.font||'Impact';
   $('selectedTextColor').value=d.color||'#ffffff';
@@ -472,13 +504,19 @@ $('clearDesigns').addEventListener('click',()=>{
 });
 // Only the selected text is edited. Newly added text continues to use the text tab defaults.
 let editSession=null;
-function applyTextSetting(prop,value){
+function applyTextSetting(prop,value,source){
  const d=current();if(!d||d.kind!=='text')return;
  if(prop==='text'&&!(value||'').trim())return;
  const key=d.id+':'+prop;
  if(editSession!==key){snapshot();editSession=key}
  d[prop]=value;
- if(prop==='text')d.sourceName='كتابة: '+value.slice(0,25);
+ if(prop==='text'){
+  d.sourceName='كتابة: '+value.slice(0,25);
+  for(const id of ['stageTextContent','selectedTextContent']){
+   const field=$(id);
+   if(field!==source)field.value=value;
+  }
+ }
  if(prop==='font'){$('selectedFont').value=value;$('font').value=value}
  if(prop==='color'){$('selectedTextColor').value=value;$('textColor').value=value}
  if(prop==='fontScale'){$('selectedFontScaleValue').textContent=Math.round(value*100)+'%'}
@@ -487,11 +525,26 @@ function applyTextSetting(prop,value){
 }
 function bindTextInput(id,property,convert){
  const element=$(id);
- element.addEventListener('input',e=>applyTextSetting(property,convert?convert(e.target.value):e.target.value));
+ element.addEventListener('input',e=>applyTextSetting(property,convert?convert(e.target.value):e.target.value,e.target));
  element.addEventListener('change',()=>{editSession=null});
- element.addEventListener('blur',()=>{editSession=null});
+ element.addEventListener('blur',()=>{
+  editSession=null;
+  if(property==='text'&&!element.value.trim())element.value=current()?.text||'';
+ });
+}
+for(const [id,property] of [['heartLetter','letter'],['heartPhrase','phrase']]){
+ const field=$(id);
+ field.addEventListener('input',()=>{
+  const d=current();if(!isEditableHeart(d))return;
+  const key=d.id+':'+property;
+  if(editSession!==key){snapshot();editSession=key;}
+  d[property]=field.value;
+  scheduleInk();window.TEKO_DRAFT?.changed();
+ });
+ field.addEventListener('blur',()=>{editSession=null;});
 }
 bindTextInput('selectedTextContent','text');
+bindTextInput('stageTextContent','text');
 bindTextInput('selectedFont','font');
 bindTextInput('font','font');
 bindTextInput('selectedTextColor','color');
@@ -577,8 +630,7 @@ $('quickDesignMenu').addEventListener('click',e=>{
  const d=current();if(!d)return;
  if(action==='text'){
   closeQuickMenu();
-  $('selectedTextTools').scrollIntoView({behavior:'smooth',block:'center'});
-  $('selectedTextContent').focus({preventScroll:true});
+  $('stageTextContent').focus();
   return;
  }
  closeQuickMenu();
@@ -652,7 +704,7 @@ async function makePreview(targetView=view,format='image/png',quality=0.92){
  const im=await loadRealPhoto(color[0],targetView,'high');
  if(!im)throw new Error('صورة اللون لم تُحمّل بعد');
  for(const d of designs.filter(x=>x.view===targetView&&x.kind==='image')){
-  if(!inkAsset(d.src))await loadAsset(d.src);
+  if(!inkAsset(d.src))inkCache.set(d.src,{image:await loadAsset(d.src),loaded:true});
  }
  const photo=document.createElement('canvas');photo.width=1122;photo.height=1402;
  const base=photo.getContext('2d');base.drawImage(im,0,0,1122,1402);
@@ -680,6 +732,11 @@ async function collectOriginalArtworks(){
  for(let i=0;i<designs.length;i++){
   const d=designs[i];
   if(d.kind==='image'&&d.src){
+   if(isEditableHeart(d)){
+    const art=personalizedHeart(d,inkAsset(d.src)||await loadAsset(d.src));
+    const blob=await new Promise((resolve,reject)=>art.toBlob(value=>value?resolve(value):reject(Error('تعذر تصدير القلب')),'image/png'));
+    originals.push({name:String(i+1).padStart(2,'0')+'-personalized-heart.png',blob});
+   }
    if(seen.has(d.src))continue;
    seen.add(d.src);
    let response,blob;
@@ -738,6 +795,7 @@ function orderObject(code){
   item:{name:'Oversize Hoodie',color:color[0],size,quantity,unitPrice:price(),basePrice:store.price,discountPercent:store.discount,totalBeforeShipping:quantity*price()},
   print:{maxWidthCm:PRINT_LIMITS.width,maxHeightCm:PRINT_LIMITS.height,warning:'Preview measurements and printable areas are approximate and must be confirmed for production.'},
   designs:designs.map((d,index)=>({
+   ...(isEditableHeart(d)?{letter:d.letter,phrase:d.phrase}:{}),
    number:index+1,view:d.view,viewArabic:VIEW_NAMES[d.view],kind:d.kind,
    name:d.sourceName||null,text:d.kind==='text'?d.text:null,font:d.kind==='text'?d.font:null,
    fontWeight:d.kind==='text'?(d.fontWeight||900):null,
@@ -1010,7 +1068,7 @@ async function supabaseAction(action,body){
    signal:controller.signal
   });
  }catch(error){
-  if(error.name==='AbortError')throw new Error('انتهت مهلة الاتصال بخدمة Supabase. لم يتم إرسال الطلب؛ حاول مرة أخرى.');
+  if(error.name==='AbortError')throw new Error('انتهت مهلة الاتصال بخدمة Supabase. أعد محاولة تأكيد الطلب.');
   throw new Error('تعذر الاتصال بخدمة Supabase: راجع الإنترنت أو إعدادات الأمان.');
  }finally{clearTimeout(timer)}
  let data;
@@ -1076,38 +1134,53 @@ function uploadZipWithProgress(url,zip){
   }
  });
 }
-async function uploadZipForSupabase(code,testingZip=null,orderOverride=null){
- cloudPreparedZip=testingZip||await buildOrderPackage(code,{fastCloud:true,onStage:cloudMessage});
- assertCloudNotCancelled();
- requireCloudTime(10000);
- const zip=cloudPreparedZip;
- const maxBytes=40*1024*1024;
- if(zip.size>maxBytes)throw new Error('ملف الطلب أكبر من 40 ميجابايت؛ قلّل الصور قبل الإرسال.');
- cloudMessage('جاري تجهيز رابط رفع آمن من Supabase...');
- const request=await supabaseAction('init',{size:zip.size,turnstileToken});
- assertCloudNotCancelled();
- requireCloudTime(6500);
+async function cloudCheckoutAttempt(order,artwork){
+ const {code,created,...details}=order;
+ const bytes=new TextEncoder().encode(JSON.stringify([details,artwork]));
+ const digest=await crypto.subtle.digest('SHA-256',bytes);
+ const key='teko-order-finish:'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+ let previous=null;
+ try{previous=JSON.parse(sessionStorage.getItem(key)||'null')}catch{}
+ return {key,previous};
+}
+async function uploadZipForSupabase(code,testingZip=null,orderOverride=null,attempt=null){
  const expectedOrigin=new URL(ORDER_CLOUD.supabaseOrigin).origin;
- const upload=new URL(request.uploadUrl||'');
- if(upload.protocol!=='https:'||upload.origin!==expectedOrigin||
-    !upload.pathname.startsWith('/storage/v1/object/upload/sign/teko-orders/orders/')||
-    !upload.searchParams.get('token')||
-    typeof request.path!=='string'||!/^orders\/[a-f0-9-]{36}\.zip$/.test(request.path)||
-    Number(request.size)!==zip.size||!request.proof||!request.expires){
-  throw new Error('خدمة التخزين أرجعت بيانات رفع غير صالحة.');
+ let finishPayload=attempt?.previous?.finish;
+ if(finishPayload){
+  if(finishPayload.expires<=Date.now())
+   throw Error('انتهت مهلة تأكيد الطلب '+code+'. راجع «طلباتي» أو تواصل مع المتجر قبل إعادة إرسال الطلب.');
+ }else{
+  cloudPreparedZip=testingZip||await buildOrderPackage(code,{fastCloud:true,onStage:cloudMessage});
+  assertCloudNotCancelled();
+  requireCloudTime(10000);
+  const zip=cloudPreparedZip;
+  const maxBytes=40*1024*1024;
+  if(zip.size>maxBytes)throw new Error('ملف الطلب أكبر من 40 ميجابايت؛ قلّل الصور قبل الإرسال.');
+  cloudMessage('جاري تجهيز رابط رفع آمن من Supabase...');
+  const request=await supabaseAction('init',{size:zip.size,turnstileToken});
+  assertCloudNotCancelled();
+  requireCloudTime(6500);
+  const upload=new URL(request.uploadUrl||'');
+  if(upload.protocol!=='https:'||upload.origin!==expectedOrigin||
+     !upload.pathname.startsWith('/storage/v1/object/upload/sign/teko-orders/orders/')||
+     !upload.searchParams.get('token')||
+     typeof request.path!=='string'||!/^orders\/[a-f0-9-]{36}\.zip$/.test(request.path)||
+     Number(request.size)!==zip.size||!request.proof||!request.expires){
+   throw new Error('خدمة التخزين أرجعت بيانات رفع غير صالحة.');
+  }
+  cloudMessage('جاري رفع ملف ZIP إلى التخزين الخاص (0%)...');
+  await uploadZipWithProgress(upload.toString(),zip);
+  assertCloudNotCancelled();
+  requireCloudTime(800);
+  finishPayload={path:request.path,size:zip.size,expires:request.expires,proof:request.proof};
+  if(attempt){
+   attempt.previous={code,finish:finishPayload};
+   sessionStorage.setItem(attempt.key,JSON.stringify(attempt.previous));
+  }
  }
- cloudMessage('جاري رفع ملف ZIP إلى التخزين الخاص (0%)...');
- await uploadZipWithProgress(upload.toString(),zip);
- assertCloudNotCancelled();
- requireCloudTime(800);
- cloudMessage('تم رفع الملف، جاري إصدار رابط التحميل...');
- const finishPayload={
-  path:request.path,size:zip.size,expires:request.expires,proof:request.proof
- };
- // Central order registration stays off until the private database table
- // and updated Edge Function are both deployed and tested.
+ cloudMessage('تم رفع الملف، جاري تأكيد تسجيل الطلب...');
  if(ORDER_DB_REGISTRATION){
-  finishPayload.order=orderOverride||orderObject(code);
+  finishPayload={...finishPayload,order:orderOverride||orderObject(code)};
   if(ORDER_DB_TEST){
    finishPayload.order.test=true;
    finishPayload.order.customer.name='[اختبار] '+finishPayload.order.customer.name;
@@ -1137,8 +1210,8 @@ async function uploadZipForSupabase(code,testingZip=null,orderOverride=null){
  if(ORDER_DB_REGISTRATION&&result.registered===true&&window.TEKO_CUSTOMER_NOTIFICATIONS){
   try{
    const tracked=await window.TEKO_CUSTOMER_NOTIFICATIONS.bind({
-    path:request.path,size:zip.size,expires:request.expires,
-    proof:request.proof,code
+    path:finishPayload.path,size:finishPayload.size,expires:finishPayload.expires,
+    proof:finishPayload.proof,code
    });
    if(tracked)cloudMessage('✓ تم تسجيل الأوردر وتفعيل متابعته من صفحة «طلباتي».');
   }catch{
@@ -1147,8 +1220,8 @@ async function uploadZipForSupabase(code,testingZip=null,orderOverride=null){
  }
  return link.toString();
 }
-async function uploadZipForOrder(code){
- if(ORDER_CLOUD.provider==='supabase')return uploadZipForSupabase(code);
+async function uploadZipForOrder(code,order,attempt){
+ if(ORDER_CLOUD.provider==='supabase')return uploadZipForSupabase(code,null,order,attempt);
  // Legacy Cloudflare Worker path remains available only when explicitly configured.
  const zip=await buildOrderPackage(code);
  if(zip.size>20*1024*1024)throw new Error('ملف الطلب أكبر من 20 ميجابايت.');
@@ -1176,7 +1249,7 @@ $('whatsappBtn').addEventListener('click',async()=>{
   return;
  }
  if(!validateOrder()||packageBusy)return;
- const code=orderCode();
+ let code=orderCode();
  if(!CLOUD_ACTIVE){
   await prepareTemporaryCheckout(code);
   return;
@@ -1202,7 +1275,11 @@ $('whatsappBtn').addEventListener('click',async()=>{
  const button=$('whatsappBtn'),oldLabel=button.textContent;
  button.disabled=false;button.textContent='إلغاء رفع الطلب';
  try{
-  const link=await uploadZipForOrder(code);
+  const order=orderObject(code);
+  const attempt=ORDER_DB_REGISTRATION&&!ORDER_DB_TEST?await cloudCheckoutAttempt(order,designs):null;
+  if(attempt?.previous)code=attempt.previous.code;
+  order.code=code;
+  const link=await uploadZipForOrder(code,order,attempt);
   recordOrder(code);
   if(ORDER_DB_TEST){
    cloudMessage('✓ تم تسجيل طلب الاختبار رقم '+code+' في قاعدة بيانات Supabase خلال '+
@@ -1223,8 +1300,8 @@ $('whatsappBtn').addEventListener('click',async()=>{
    try{
     saveBlob(cloudPreparedZip,'TEKO-ORDER-'+code+'.zip');
     if(tab&&!tab.closed)tab.close();
-    cloudMessage('الأوردر غير مسجّل في قاعدة البيانات، لذلك لم نفتح واتساب تلقائيًا. نزّلنا ZIP كنسخة احتياطية وحافظنا على تصميمك. أعد محاولة تأكيد الأوردر. السبب: '+(error.message||'خطأ مؤقت'));
-    notify('الأوردر لم يتسجّل بعد؛ حاول مرة تانية، وملف ZIP محفوظ احتياطيًا.');
+    cloudMessage('تسجيل الأوردر لسه ما اتأكدش، لذلك لم نفتح واتساب تلقائيًا. نزّلنا ZIP كنسخة احتياطية وحافظنا على تصميمك. أعد محاولة تأكيد الأوردر. السبب: '+(error.message||'خطأ مؤقت'));
+    notify('تسجيل الأوردر لسه ما اتأكدش؛ حاول مرة تانية، وملف ZIP محفوظ احتياطيًا.');
    }catch(fallbackError){
     if(tab&&!tab.closed)tab.close();
     cloudMessage('فشل الرفع والتجهيز البديل: '+(fallbackError.message||''));

@@ -206,14 +206,14 @@ function artFor(d){
 }
 function drawInk(target,photo,targetView,quality){
  for(const d of designs.filter(item=>item.view===targetView)){
-  const art=artFor(d);
+  const art=d.kind==='image'?inkAsset(d.src):artFor(d);
   if(art)window.TEKO_FABRIC.print(target,photo,art,getBounds(d),quality);
  }
 }
 function paintInk(){
  printCtx.clearRect(0,0,1122,1402);
  if(!(color[0]==='زيتي'?photoCache[view]:colorPhotoCache[realPhotoKey(color[0],view)]))return;
- drawInk(printCtx,canvas,view,false);
+ drawInk(printCtx,canvas,view,!dragging);
 }
 function scheduleInk(){
  if(inkScheduled)return;inkScheduled=true;
@@ -652,7 +652,7 @@ async function makePreview(targetView=view,format='image/png',quality=0.92){
  const im=await loadRealPhoto(color[0],targetView,'high');
  if(!im)throw new Error('صورة اللون لم تُحمّل بعد');
  for(const d of designs.filter(x=>x.view===targetView&&x.kind==='image')){
-  if(!inkAsset(d.src))await loadAsset(d.src);
+  if(!inkAsset(d.src))inkCache.set(d.src,{image:await loadAsset(d.src),loaded:true});
  }
  const photo=document.createElement('canvas');photo.width=1122;photo.height=1402;
  const base=photo.getContext('2d');base.drawImage(im,0,0,1122,1402);

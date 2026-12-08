@@ -13,6 +13,7 @@
   const scale=highQuality?1:Math.min(1,440/Math.max(w,h));
   const W=Math.max(3,Math.round(w*scale)),H=Math.max(3,Math.round(h*scale));
   const source=makeCanvas(W,H),sourceCtx=source.getContext('2d',{willReadFrequently:true});
+  sourceCtx.imageSmoothingQuality="high";
   sourceCtx.drawImage(artwork,0,0,W,H);
   const pad=Math.max(16,Math.round(Math.min(W,H)*.09));
   const pw=W+pad*2,ph=H+pad*2,sx=W/w,sy=H/h;
@@ -50,10 +51,27 @@
      const lY=shadeLum[down*W+xx]-shadeLum[up*W+xx];
      // Inverse-map the ink over the photograph's local fold gradients.
      const ox=clamp(lX*.27,-5.5,5.5),oy=clamp(lY*.22,-4.5,4.5);
-     const ax=Math.round(xx+ox),ay=Math.round(yy+oy);
-     if(ax<0||ay<0||ax>=W||ay>=H)continue;
-     const from=(ay*W+ax)*4,alpha=ink[from+3];
-     if(alpha<1)continue;
+     // Interpolate premultiplied colors to keep transparent edges free of halos.
+     const ax=xx+ox,ay=yy+oy;
+     if(ax<=-1||ay<=-1||ax>=W||ay>=H)continue;
+     const x0=Math.floor(ax),y0=Math.floor(ay);
+     const fx=ax-x0,fy=ay-y0;
+     let alpha=0,red=0,green=0,blue=0;
+     for(let row=0;row<2;row++){
+      const sy=y0+row;
+      if(sy<0||sy>=H)continue;
+      for(let col=0;col<2;col++){
+       const sx=x0+col;
+       if(sx<0||sx>=W)continue;
+       const source=(sy*W+sx)*4;
+       const weight=(col?fx:1-fx)*(row?fy:1-fy)*ink[source+3];
+       alpha+=weight;
+       red+=weight*ink[source];
+       green+=weight*ink[source+1];
+       blue+=weight*ink[source+2];
+      }
+     }
+     if(alpha<.5)continue;
      const mid=luma(fine,i),hi=luma(cloth,i);
      // Distinguish broad folds, draping shadows, middle-frequency folds and fine weave.
      const foldStrength=clamp((l-avg)*.020,-.39,.23);
@@ -62,9 +80,9 @@
      const shade=clamp(1+foldStrength+midStrength+knitStrength,.53,1.24);
      // Tiny pigment/fiber highlights keep dark photographic blacks from looking like stickers.
      const fiberHighlight=clamp((hi-mid)*.20,0,7);
-     dst[i]=clamp(ink[from]*shade+fiberHighlight,0,255);
-     dst[i+1]=clamp(ink[from+1]*shade+fiberHighlight,0,255);
-     dst[i+2]=clamp(ink[from+2]*shade+fiberHighlight,0,255);
+     dst[i]=clamp((red/alpha)*shade+fiberHighlight,0,255);
+     dst[i+1]=clamp((green/alpha)*shade+fiberHighlight,0,255);
+     dst[i+2]=clamp((blue/alpha)*shade+fiberHighlight,0,255);
      dst[i+3]=Math.round(alpha*clamp(.965+(hi-mid)*.002,.91,.985));
     }
    }
@@ -75,5 +93,5 @@
    output.drawImage(artwork,x,y,w,h);
   }
  }
- window.TEKO_FABRIC={print,version:7};
+ window.TEKO_FABRIC={print,version:8};
 })();

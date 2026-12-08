@@ -205,21 +205,36 @@ function artFor(d){
  return c;
 }
 const heartTemplates={
- 'assets/design-gallery/001-25-10-2026.png':{letter:'A',phrase:'My heart is yours.',x:315,y:301,width:288,height:149},
- 'assets/design-gallery/030-layer-1.png':{letter:'M',phrase:'Only you.',x:277.5,y:188,width:65,height:93}
+ 'assets/design-gallery/001-25-10-2026.png':{letter:'A',phrase:'My heart is yours.',x:301,y:301,width:234,height:158},
+ 'assets/design-gallery/030-layer-1.png':{letter:'M',phrase:'Only you.',x:282.5,y:192,width:79,height:72}
 };
+function heartCaptionHeight(width){return Math.ceil(width*.16);}
 function personalizedHeart(d,image){
  if(!image)return null;
  const layout=heartTemplates[d.src];
  const art=document.createElement('canvas');
- art.width=image.naturalWidth;art.height=image.naturalHeight;
+ const captionHeight=heartCaptionHeight(image.naturalWidth);
+ art.width=image.naturalWidth;art.height=image.naturalHeight+captionHeight;
  const context=art.getContext('2d');
  context.drawImage(image,0,0);
- context.fillStyle='#ffffff';context.textAlign='center';context.textBaseline='middle';
- context.font='bold '+Math.round(layout.height*.64)+'px Georgia,serif';
- context.fillText(d.letter,layout.x,layout.y+layout.height*.36,layout.width);
- context.font=Math.round(layout.height*.20)+'px Georgia,serif';
- context.fillText(d.phrase,layout.x,layout.y+layout.height*.84,layout.width);
+ context.fillStyle='#ffffff';
+ context.textAlign='center';
+ context.textBaseline='alphabetic';
+ if(d.letter){
+  context.font='bold 100px Georgia,serif';
+  const sample=context.measureText(d.letter);
+  const glyphHeight=sample.actualBoundingBoxAscent+sample.actualBoundingBoxDescent;
+  const glyphWidth=sample.actualBoundingBoxLeft+sample.actualBoundingBoxRight;
+  const scale=Math.min(layout.width/Math.max(1,glyphWidth),layout.height/Math.max(1,glyphHeight));
+  context.font='bold '+(100*scale)+'px Georgia,serif';
+  const ink=context.measureText(d.letter);
+  const x=layout.x+(ink.actualBoundingBoxLeft-ink.actualBoundingBoxRight)/2;
+  const y=layout.y+(layout.height+ink.actualBoundingBoxAscent-ink.actualBoundingBoxDescent)/2;
+  context.fillText(d.letter,x,y);
+ }
+ context.textBaseline='middle';
+ context.font=Math.round(captionHeight*.55)+'px Georgia,serif';
+ context.fillText(d.phrase,art.width/2,image.naturalHeight+captionHeight*.54,art.width*.94);
  return art;
 }
 function isEditableHeart(d){
@@ -228,7 +243,18 @@ function isEditableHeart(d){
 function drawInk(target,photo,targetView,quality){
  for(const d of designs.filter(item=>item.view===targetView)){
   const art=d.kind==='image'?inkAsset(d.src):artFor(d);
-  if(art)window.TEKO_FABRIC.print(target,photo,isEditableHeart(d)?personalizedHeart(d,art):art,getBounds(d),quality);
+  if(!art)continue;
+  const bounds=getBounds(d);
+  const personalized=isEditableHeart(d);
+  const printArt=personalized?personalizedHeart(d,art):art;
+  if(personalized&&!d.heartCaptionBelow){
+   // Fit the taller composition into a previously saved print area.
+   const width=Math.min(bounds.w,bounds.h*(1402/1122)*printArt.width/printArt.height);
+   const height=width*(1122/1402)*printArt.height/printArt.width;
+   bounds.x+=(bounds.w-width)/2;bounds.y+=(bounds.h-height)/2;
+   bounds.w=width;bounds.h=height;
+  }
+  window.TEKO_FABRIC.print(target,photo,printArt,bounds,quality);
  }
 }
 function paintInk(){
@@ -304,7 +330,7 @@ function addDesign(d){
   x:sleeve?.435:.425,y:sleeve?.415:.355,w,h,ratio:aspect,keepRatio:true
  };
  const template=heartTemplates[newItem.src];
- if(template){newItem.letter=template.letter;newItem.phrase=template.phrase;}
+ if(template){newItem.heartCaptionBelow=true;newItem.letter=template.letter;newItem.phrase=template.phrase;}
  designs.push(newItem);
  selectedId=newItem.id;
  renderAll();
@@ -319,7 +345,8 @@ window.TEKO_GALLERY_USE=async galleryItem=>{
   const src=String(galleryItem.src||'');
   if(!src)return false;
   const image=await loadAsset(src);
-  addDesign({kind:'image',src,sourceName:label,ratio:image.naturalWidth/image.naturalHeight});
+  const height=image.naturalHeight+(heartTemplates[src]?heartCaptionHeight(image.naturalWidth):0);
+  addDesign({kind:'image',src,sourceName:label,ratio:image.naturalWidth/height});
  }else{
   addDesign({kind:'text',text:String(galleryItem.text||label),
    font:galleryItem.font||'Impact',color:galleryItem.color||'#ffffff',sourceName:label});

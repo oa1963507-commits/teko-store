@@ -1,7 +1,34 @@
 /* Coordinates measured in the original 1907 × 1708 print. */
 window.TEKO_ONLY=(()=>{
  const id='only-you-photo',caption="IN YOUR ARMS, I'VE FOUND MY SAFE PLACE, AND IN YOUR HEART\nI'VE FOUND MY FOREVE ♥";
- const active=d=>d?.template===id,cache=new WeakMap();
+ const checkId='check-eyes-photo',isCheck=d=>d?.template===checkId;
+ const accepts=value=>value===id||value===checkId;
+ const active=d=>accepts(d?.template),cache=new WeakMap();
+ const defaultCaption=d=>isCheck(d)?'MY EYES WILL LOVE YOU ALWAYES':caption;
+ function checkArt(d,base,photo,text){
+  const c=document.createElement('canvas');c.width=1181;c.height=461;
+  const p=c.getContext('2d');p.drawImage(base,0,0);
+  if(photo){
+   // Only the upper 391 rows are the photo mask. Keep all original alpha edges.
+   const w=photo.naturalWidth||photo.width,h=photo.naturalHeight||photo.height;
+   const k=Math.max(1181/w,391/h)*(d.zoom||1),sw=1181/k,sh=391/k;
+   p.save();p.beginPath();p.rect(0,0,1181,391);p.clip();
+   p.globalCompositeOperation='source-in';p.imageSmoothingQuality='high';
+   p.drawImage(photo,(w-sw)*(d.panX??50)/100,(h-sh)*(d.panY??50)/100,sw,sh,0,0,1181,391);p.restore();
+  }
+  if(text!==defaultCaption(d)){
+   p.clearRect(0,398,1100,63);
+   const line=String(text).replace(/\s+/g,' ').trim();
+   if(line){
+    p.direction=/[\u0600-\u06ff]/.test(line)?'rtl':'ltr';
+    p.fillStyle='#fff';p.textAlign='center';p.textBaseline='middle';
+    p.font='900 54px Georgia, serif';
+    const size=Math.min(54,54*1088/Math.max(1,p.measureText(line).width));
+    p.font='900 '+size+'px Georgia, serif';p.fillText(line,550,434,1088);
+   }
+  }
+  return c;
+ }
  function paintCaption(p,text){
   text=String(text||'').trim();if(!text)return;
   p.fillStyle='#fff';p.textAlign='center';p.textBaseline='middle';
@@ -21,10 +48,11 @@ window.TEKO_ONLY=(()=>{
   }
  }
  function art(d,base,photo){
-  const text=d.caption??caption;
-  if(!photo&&text===caption)return base;
+  const original=defaultCaption(d),text=d.caption??original;
+  if(!photo&&text===original)return base;
   const key=[photo,text,d.zoom,d.panX,d.panY],prev=cache.get(d);
   if(prev&&key.every((v,i)=>v===prev.key[i]))return prev.c;
+  if(isCheck(d)){const c=checkArt(d,base,photo,text);cache.set(d,{key,c});return c;}
   const c=document.createElement('canvas');c.width=1907;c.height=1708;
   const p=c.getContext('2d');p.drawImage(base,0,0);p.imageSmoothingQuality='high';
   if(photo){
@@ -40,7 +68,8 @@ window.TEKO_ONLY=(()=>{
  function sync(d,visible){
   const panel=document.getElementById('onlyTools');panel.hidden=!active(d)||!visible;
   if(panel.hidden)return;
-  const fields={onlyCaption:d.caption??caption,onlyZoom:d.zoom||1,onlyX:d.panX??50,onlyY:d.panY??50};
+  document.getElementById("photoTemplateTitle").textContent=isCheck(d)?"تخصيص علامة الصح":"تخصيص ONLY YOU";
+  const fields={onlyCaption:d.caption??defaultCaption(d),onlyZoom:d.zoom||1,onlyX:d.panX??50,onlyY:d.panY??50};
   for(const [id,val] of Object.entries(fields)){const input=document.getElementById(id);if(input.value!==String(val))input.value=val;}
   document.getElementById('onlyCrop').hidden=!d.onlyPhoto;
  }
@@ -67,5 +96,5 @@ window.TEKO_ONLY=(()=>{
   });
   get('onlyReset').addEventListener('click',()=>{const d=current();if(active(d)){snapshot();delete d.onlyPhoto;d.zoom=1;d.panX=d.panY=50;renderDesigns();}});
  }
- return {id,caption,active,art,sync,bind};
+ return {id,caption,accepts,defaultCaption,active,art,sync,bind};
 })();

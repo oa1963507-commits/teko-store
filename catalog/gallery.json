@@ -979,6 +979,14 @@
       "kind": "image",
       "src": "assets/design-gallery/021-in-your-arms-i-ve-found-my-safe-place-and-in-your-heart-i-ve.png",
       "featured": true
+    },
+    {
+      "id": "check-eyes-photo",
+      "title": "عيون داخل علامة الصح — صورتك وعبارتك",
+      "category": "قوالب قابلة للتعديل",
+      "kind": "image",
+      "src": "assets/design-gallery/check-eyes.webp",
+      "featured": true
     }
   ]
 }

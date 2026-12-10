@@ -334,7 +334,7 @@ function drawInk(target,photo,targetView,quality){
 function paintInk(){
  printCtx.clearRect(0,0,1122,1402);
  if(!(color[0]==='زيتي'?photoCache[view]:colorPhotoCache[realPhotoKey(color[0],view)]))return;
- drawInk(printCtx,canvas,view,!dragging);
+ drawInk(printCtx,canvas,view,!dragging&&!nearGesture);
 }
 function scheduleInk(){
  if(inkScheduled)return;inkScheduled=true;
@@ -689,36 +689,73 @@ if($('cleanPreviewBtn'))$('cleanPreviewBtn').addEventListener('click',toggleClea
 $('quantity').addEventListener('input',()=>{renderSummary();window.TEKO_DRAFT?.changed()});
 // V9: compact three-dot menu follows the selected object without replacing the full side controls.
 let quickMenuOpen=false,quickMenuSelected=null;
+let nearGesture=null;
+function sizeLimits(d){
+ const ratio=d.h/d.w,max=Math.min(PRINT_LIMITS.width,PRINT_LIMITS.height/ratio);
+ return {min:Math.min(max,d.w,Math.max(2,2/ratio)),max};
+}
+function scaleAroundCenter(d,width){
+ const b=getBounds(d),factor=width/d.w;
+ d.w=width;d.h*=factor;
+ d.x+=b.w*(1-factor)/2;d.y+=b.h*(1-factor)/2;
+}
+function syncAdjust(d){
+ const range=$('nearSize'),limit=sizeLimits(d);
+ range.min=limit.min;range.max=limit.max;range.value=d.w;
+ $('nearSizeValue').textContent=d.w.toFixed(1)+' سم';
+ range.setAttribute('aria-valuetext','عرض '+d.w.toFixed(1)+' وارتفاع '+d.h.toFixed(1)+' سم');
+ $('nearAngle').value=rotationOf(d);$('nearAngleValue').textContent=rotationOf(d)+'°';
+}
+function placeAdjust(w,h,box,width,height){
+ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+ const bottom=(box.y+box.h)*h,top=box.y*h;
+ const above=top-12-height,below=bottom+12;
+ return {x:clamp((box.x+box.w/2)*w-width/2,4,w-width-4),
+  y:clamp(below+height<=h-4?below:above>=4?above:(top>h-bottom?above:below),4,h-height-4)};
+}
 function positionQuickDock(){
  const d=current(),dock=$('quickDesignDock'),menu=$('quickDesignMenu');
- if(!d||dock.hidden)return;
+ if(!d||dock.hidden||nearGesture)return;
  const w=layer.clientWidth,h=layer.clientHeight;
  if(!w||!h)return;
- const box=rotatedBox(getBounds(d),rotationOf(d));
- const x=Math.max(22,Math.min(w-22,(box.x+box.w/2)*w));
- const end=(box.y+box.h)*h+9;
- const y=end<=h-43?end:Math.max(8,box.y*h-44);
+ const bar=$('designAdjust'),width=Math.min(276,w-8);bar.style.width=width+'px';
+ const height=bar.offsetHeight;
+ const {x,y}=placeAdjust(w,h,rotatedBox(getBounds(d),rotationOf(d)),width,height);
  dock.style.left=x+'px';dock.style.top=y+'px';
  if(quickMenuOpen&&!menu.hidden){
-  const width=Math.min(236,Math.max(135,w-16));
-  menu.style.width=width+'px';
-  const globalX=Math.max(8,Math.min(w-width-8,x-width/2));
-  menu.style.left=(globalX-x)+'px';
-  const height=menu.getBoundingClientRect().height;
-  menu.style.top=(h-y>=height+46?44:-(height+8))+'px';
+  menu.style.width=Math.min(236,width)+'px';menu.style.left='0px';
+  const below=h-y-height-6,above=y-6,down=below>=above;
+  menu.style.maxHeight=Math.max(48,Math.max(below,above)-4)+'px';
+  menu.style.top=(down?height+4:-menu.offsetHeight-4)+'px';
  }
 }
+function endNear(){
+ if(!nearGesture)return;
+ nearGesture=null;positionQuickDock();scheduleInk();
+}
+for(const id of ['nearAngle','nearSize']){
+ const field=$(id);
+ const begin=()=>{const d=current();if(d&&nearGesture!==d){closeQuickMenu();snapshot();nearGesture=d;}};
+ field.addEventListener('pointerdown',begin);
+ field.addEventListener('input',()=>{
+  const d=current();if(!d)return;begin();
+  if(id==='nearAngle')d.rotation=Number(field.value);
+  else scaleAroundCenter(d,Number(field.value));
+  renderDesigns();
+ });
+ for(const name of ['change','blur','pointercancel','lostpointercapture'])field.addEventListener(name,endNear);
+}
+window.addEventListener('pointerup',endNear);
 function renderQuickDock(){
  const d=current(),dock=$('quickDesignDock'),menu=$('quickDesignMenu'),toggle=$('quickDesignToggle');
  if(!d||d.view!==view||!showTools){
-  quickMenuOpen=false;quickMenuSelected=null;dock.hidden=true;menu.hidden=true;return;
+  nearGesture=null;quickMenuOpen=false;quickMenuSelected=null;dock.hidden=true;menu.hidden=true;return;
  }
  if(quickMenuSelected!==d.id){quickMenuSelected=d.id;quickMenuOpen=false;}
- dock.hidden=false;toggle.setAttribute('aria-expanded',String(quickMenuOpen));
+ syncAdjust(d);dock.hidden=false;toggle.setAttribute('aria-expanded',String(quickMenuOpen));
  menu.hidden=!quickMenuOpen;
  if(quickMenuOpen){
   menu.innerHTML='<div class="quick-design-heading">إعدادات التصميم</div>'+
-   '<button type="button" class="quick-action" data-quick="rotate">تدوير التصميم · '+rotationOf(d)+'°</button>'+
    '<div class="quick-design-actions">'+
    '<button class="quick-action" type="button" data-quick="duplicate">⧉ تكرار</button>'+
    '<button class="quick-action" type="button" data-quick="ratio">'+(d.keepRatio===false?'🔓 قفل التناسب':'🔒 فتح التناسب')+'</button>'+
@@ -752,7 +789,6 @@ $('quickDesignMenu').addEventListener('click',e=>{
  e.preventDefault();e.stopPropagation();
  const action=btn.dataset.quick;
  const d=current();if(!d)return;
- if(action==='rotate'){closeQuickMenu();$('designAngle').scrollIntoView({block:'center'});$('designAngle').focus({preventScroll:true});return;}
  if(action==='text'){
   closeQuickMenu();
   $('selectedTextTools').scrollIntoView({behavior:'smooth',block:'center'});

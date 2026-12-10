@@ -6,6 +6,32 @@
  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
  const makeCanvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
  const luma=(data,i)=>data[i]*.2126+data[i+1]*.7152+data[i+2]*.0722;
+ let workingBlur;
+ // Some canvases accept filter assignments without applying them. Verify pixels once.
+ function hasWorkingBlur(){
+  if(workingBlur!==undefined)return workingBlur;
+  const a=makeCanvas(24,24),b=makeCanvas(24,24);
+  try{
+   const p=a.getContext('2d'),q=b.getContext('2d',{willReadFrequently:true});
+   if(!q||!('filter' in q))return workingBlur=false;
+   p.fillStyle='#fff';p.fillRect(10,10,4,4);q.filter='blur(2px)';q.drawImage(a,0,0);
+   const d=q.getImageData(0,0,24,24).data;
+   return workingBlur=d[(11*24+8)*4+3]>2&&d[(11*24+11)*4+3]>20&&d[(11*24+11)*4+3]<250;
+  }catch{return workingBlur=false;}
+  finally{a.width=0;b.width=0;}
+ }
+ // Retain the original ink edges, using only broad hoodie shadows when blur is unavailable.
+ function smoothLight(output,hoodie,src,p,x,y,w,h,W,H){
+  const light=makeCanvas(Math.max(2,Math.min(32,Math.ceil(w/14))),Math.max(2,Math.min(32,Math.ceil(h/14))));
+  const q=light.getContext('2d');
+  if(q){
+   q.imageSmoothingEnabled=true;q.imageSmoothingQuality='high';
+   q.drawImage(hoodie,x,y,w,h,0,0,light.width,light.height);
+   p.save();p.imageSmoothingEnabled=true;p.imageSmoothingQuality='high';
+   p.globalCompositeOperation='source-atop';p.globalAlpha=.075;p.drawImage(light,0,0,W,H);p.restore();
+  }
+  output.drawImage(src,x,y,w,h);light.width=0;src.width=0;
+ }
  function print(output,hoodie,artwork,bounds,highQuality=true,density=1){
   const x=bounds.x*1122,y=bounds.y*1402,w=bounds.w*1122,h=bounds.h*1402;
   if(!artwork||!(w>1&&h>1))return;
@@ -16,6 +42,7 @@
   const source=makeCanvas(W,H),sourceCtx=source.getContext('2d',{willReadFrequently:true});
   sourceCtx.imageSmoothingQuality="high";
   sourceCtx.drawImage(artwork,0,0,W,H);
+  if(!hasWorkingBlur()){smoothLight(output,hoodie,source,sourceCtx,x,y,w,h,W,H);return;}
   if(!highQuality){
    // During a pointer gesture use canvas compositing instead of a JS pixel loop.
    // source-atop keeps the artwork alpha and never paints outside its silhouette.
@@ -102,5 +129,5 @@
    output.drawImage(artwork,x,y,w,h);
   }
  }
- window.TEKO_FABRIC={print,version:9};
+ window.TEKO_FABRIC={print,version:10};
 })();

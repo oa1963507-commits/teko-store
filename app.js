@@ -236,6 +236,25 @@ function drawFittedText(ctx,text,x,y,width,height,size){
  ctx.fillText(text,(m.actualBoundingBoxLeft-m.actualBoundingBoxRight)/2,(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2);
  ctx.restore();
 }
+// Use the full opening between the two vessels for paired initials.
+function drawHeartPair(ctx,letters,separator,size){
+ ctx.save();ctx.font='160px TekoArial';ctx.fillStyle='#fff';
+ const glyphs=[letters[0],separator,letters[1]].map((ch,i)=>{
+  const m=ctx.measureText(ch),factor=i===1 ? .62 : 1;
+  return {ch,m,factor,w:(m.actualBoundingBoxLeft+m.actualBoundingBoxRight)*factor,
+   h:(m.actualBoundingBoxAscent+m.actualBoundingBoxDescent)*factor};
+ });
+ const gap=7,width=glyphs.reduce((w,g)=>w+g.w,2*gap);
+ const scale=Math.min(216/width,110/Math.max(...glyphs.map(g=>g.h)))*size;
+ ctx.translate(456,441);ctx.scale(scale,scale);
+ let left=-width/2;
+ for(const g of glyphs){
+  ctx.save();ctx.translate(left,0);ctx.scale(g.factor,g.factor);
+  ctx.fillText(g.ch,g.m.actualBoundingBoxLeft,(g.m.actualBoundingBoxAscent-g.m.actualBoundingBoxDescent)/2);
+  ctx.restore();left+=g.w+gap;
+ }
+ ctx.restore();
+}
 const initialArtCache=new WeakMap();
 function heartArt(d,image){
  if(heartFonts.get(d.src)?.font.status!=='loaded'){loadInitialFont(d.src).catch(()=>notify('تعذر تحميل خط الحروف'));return image;}
@@ -246,7 +265,9 @@ function heartArt(d,image){
  if(d.src===dateHeartAsset){
   if(d.initials!=='A'||d.initialSize!==100){
    p.clearRect(380,384,123,114);
-   drawFittedText(p,Array.from(d.initials).join(d.separator),441.5,441,123,114,d.initialSize/100);
+   const letters=Array.from(d.initials);
+   if(letters.length===2)drawHeartPair(p,letters,d.separator,d.initialSize/100);
+   else drawFittedText(p,d.initials,441.5,441,123,114,d.initialSize/100);
   }
   if(d.hideDate||d.heartDate!==defaultHeartDate){
    p.clearRect(0,800,art.width,art.height-800);

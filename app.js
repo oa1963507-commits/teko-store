@@ -205,7 +205,7 @@ function inkAsset(src){
  let cached=inkCache.get(src);
  if(!cached){
   const image=new Image();cached={image,loaded:false};inkCache.set(src,cached);
-  image.onload=()=>{cached.loaded=true;scheduleInk()};
+  image.onload=()=>{cached.loaded=true;scheduleInk();const d=current();if(d?.template==='check-eyes-photo'&&(src===d.src||src===d.onlyPhoto))window.TEKO_ONLY.sync(d,showTools)};
   image.onerror=()=>inkCache.delete(src);
   image.src=src;
  }
@@ -246,7 +246,7 @@ function loadInitialFont(src=heartAsset){
  return heartFonts.get(src).promise;
 }
 function heartDetails(d){
- if(window.TEKO_ONLY.active(d))return {template:d.template,caption:d.caption??window.TEKO_ONLY.defaultCaption(d),customPhoto:!!d.onlyPhoto,zoom:d.zoom||1,panX:d.panX??50,panY:d.panY??50};
+ if(window.TEKO_ONLY.active(d))return {template:d.template,caption:d.caption??window.TEKO_ONLY.defaultCaption(d),customPhoto:!!d.onlyPhoto,freeCrop:!!d.freeCrop,zoom:d.zoom||1,panX:d.panX??50,panY:d.panY??50};
  if(!hasInitial(d))return {};
  const data={initials:d.initials,initialSize:d.initialSize,font:'Magneto Bold'};
  if(d.src===dateHeartAsset)Object.assign(data,{font:'Arial Bold',separator:d.separator,date:d.hideDate?'':d.heartDate});

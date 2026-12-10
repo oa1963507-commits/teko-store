@@ -127,11 +127,17 @@
   try{
    const response=await fetch("catalog/gallery.json",{cache:"no-store",credentials:"same-origin"});
    if(!response.ok)throw Error("Catalog HTTP "+response.status);
-   const data=await response.json();
+   const [data,mask]=await Promise.all([response.json(),fetch(window.TEKO_CLOUD.supabaseOrigin+"/functions/v1/teko-gallery",{cache:"no-store"}).then(async r=>{
+    if(!r.ok)throw Error("Gallery visibility unavailable");
+    return r.json();
+   })]);
+   if(!Array.isArray(mask.removed))throw Error("Unexpected gallery visibility");
+   const removed=new Set(mask.removed);
+   window.TEKO_GALLERY_REMOVED=removed;
    if(!Array.isArray(data.items))throw Error("Unexpected catalog");
    const seen=new Set();
    items=data.items.map(clean).filter(item=>{
-    if(!item||seen.has(item.id))return false;
+    if(!item||removed.has(item.id)||seen.has(item.id))return false;
     seen.add(item.id);return true;
    }).sort((a,b)=>Number(b.featured)-Number(a.featured)||a.order-b.order);
    window.TEKO_GALLERY_ITEMS=items;

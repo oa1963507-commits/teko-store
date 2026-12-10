@@ -384,7 +384,7 @@ function renderSizes(){$('sizes').innerHTML=Object.keys(SIZES).map(s=>`<button c
 function availableGallery(){
  const publicItems=Array.isArray(window.TEKO_GALLERY_ITEMS)?window.TEKO_GALLERY_ITEMS:[];
  const publicIds=new Set(publicItems.map(item=>item.id));
- return [...publicItems,...store.gallery.filter(item=>!publicIds.has(item.id))];
+ return [...publicItems,...store.gallery.filter(item=>!publicIds.has(item.id)&&!window.TEKO_GALLERY_REMOVED?.has(item.id)&&(window.TEKO_GALLERY_REMOVED||!DEFAULT_GALLERY.some(g=>g.id===item.id)))];
 }
 function renderGallery(){
  $('gallery').innerHTML=availableGallery().map(g=>{

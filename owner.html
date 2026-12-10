@@ -171,6 +171,12 @@ a.contact-link{color:#ae1d3b;text-decoration:underline}
      <button id="logoutButton" class="alt">تسجيل خروج</button>
    </div>
  </div>
+ <details class="panel" id="manageGallery"><summary style="cursor:pointer;font-weight:800">إدارة معرض التصميمات</summary>
+ <p>الحذف بيشيل التصميم من المعرض والمحرر للطلبات الجديدة. الطلبات والمسودات المحفوظة بتفضل زي ما هي.</p>
+ <label for="manageGallerySearch">ابحث باسم التصميم</label> <input id="manageGallerySearch" type="search">
+ <button type="button" class="alt" id="manageGalleryReload">تحديث القائمة</button>
+ <p id="manageGalleryStatus" role="status"></p>
+ <div id="manageGalleryItems" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:12px;max-height:64vh;overflow:auto"></div></details>
  <section class="panel owner-notification-panel" id="ownerNotificationPanel" hidden>
     <div class="row between">
       <div><h2>إشعارات المتجر</h2><p class="muted">طلبات جديدة وتحديثات الحالات، محفوظة في قاعدة البيانات حتى بعد إغلاق اللوحة.</p></div>
@@ -338,7 +344,7 @@ a.contact-link{color:#ae1d3b;text-decoration:underline}
 <footer>TEKO STORE · لوحة إدارة خاصة · الأرقام الظاهرة من العميل عروض سعر مبدئية وليست مدفوعات مؤكدة</footer>
 <script src="owner-config.js?v=31"></script>
 <script src="owner-auth.js?v=54"></script>
-<script src="owner.js?v=54"></script>
+<script src="owner.js?v=62"></script>
 <script src="owner-notifications.js?v=56"></script>
 <script src="owner-sound.js?v=58"></script>
 <script src="owner-push.js?v=52"></script>

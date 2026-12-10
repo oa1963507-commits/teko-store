@@ -1,0 +1,1 @@
+Deploy teko-gallery with gateway JWT verification disabled. GET publishes only removed catalog IDs. POST verifies the access token with Supabase Auth and checks TEKO_OWNER_UID before any write. The first authorized removal creates a private teko-gallery-settings bucket. Files backing original artwork and existing orders are left intact.

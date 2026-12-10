@@ -63,6 +63,48 @@ window.TEKO_OWNER_NOTIFICATIONS_API=async(action,fields={})=>{
   throw Error("Invalid action");
  return ownerRequest("teko-order-notifications",{action,...fields});
 };
+const galleryPanel=$("manageGallery"),galleryGrid=$("manageGalleryItems"),galleryStatus=$("manageGalleryStatus");
+let galleryRows=[],galleryEpoch=0;
+function drawGalleryRows(){
+ galleryGrid.replaceChildren();
+ const term=$("manageGallerySearch").value.trim().toLowerCase();
+ for(const item of galleryRows.filter(d=>d.title.toLowerCase().includes(term))){
+  const card=document.createElement("article"),title=document.createElement("p");
+  card.style.cssText="padding:10px;border:1px solid #7776;border-radius:10px";
+  title.textContent=item.title;
+  if(item.kind==="image"){
+   const img=document.createElement("img");img.loading="lazy";img.src=item.src;img.alt="";
+   img.style.cssText="width:100%;height:90px;object-fit:contain;background:#433f43;border-radius:5px";card.append(img);
+  }
+  const remove=btn("حذف من المعرض",async()=>{
+   if(!window.confirm("تحب تحذف «"+item.title+"» من معرض العملاء ومحرر الهودي؟"))return;
+   remove.disabled=true;
+   try{
+    const result=await ownerRequest("teko-gallery",{id:item.id});
+    if(result.removed!==item.id)throw Error("لم يتم تأكيد الحذف.");
+    galleryRows=galleryRows.filter(d=>d.id!==item.id);drawGalleryRows();
+    galleryStatus.textContent="تم حذف «"+item.title+"» من المعرض.";
+   }catch(error){galleryStatus.textContent=error.message;remove.disabled=false;}
+  });card.append(title,remove);galleryGrid.append(card);
+ }
+}
+async function loadOwnerGallery(){
+ const version=++galleryEpoch;galleryStatus.textContent="جاري تحميل المعرض…";
+ try{
+  const responses=await Promise.all([fetch("catalog/gallery.json",{cache:"no-store"}),fetch(project+"/functions/v1/teko-gallery",{cache:"no-store"})]);
+  if(responses.some(r=>!r.ok))throw Error("تعذر تحميل المعرض. اضغط تحديث القائمة.");
+  const [catalog,mask]=await Promise.all(responses.map(r=>r.json()));
+  if(version!==galleryEpoch)return;
+  if(!Array.isArray(mask.removed))throw Error("تعذر التحقق من قائمة التصميمات.");
+  const removed=new Set(mask.removed);
+  galleryRows=catalog.items.filter(d=>!removed.has(d.id));drawGalleryRows();
+  galleryStatus.textContent="عدد التصميمات في المعرض "+galleryRows.length;
+ }catch(error){if(version===galleryEpoch)galleryStatus.textContent=error.message;}
+}
+galleryPanel.addEventListener("toggle",()=>{if(galleryPanel.open)void loadOwnerGallery();});
+$("manageGalleryReload").addEventListener("click",loadOwnerGallery);
+$("manageGallerySearch").addEventListener("input",drawGalleryRows);
+window.addEventListener("teko-owner-signout",()=>{galleryEpoch++;galleryRows=[];galleryPanel.open=false;galleryGrid.replaceChildren();});
 function td(text){
  const cell=document.createElement("td");
  cell.textContent=text==null?"":String(text);

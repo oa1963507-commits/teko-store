@@ -35,7 +35,7 @@ test("Page exposes searchable filters, preview and add-to-studio buttons",()=>{
  assert.ok(gallery.includes("renderCategories()"));
  assert.ok(gallery.includes('window.TEKO_GALLERY_USE(item)'));
  assert.ok(html.includes('href="#gallery" data-route="gallery"'));
- assert.ok(html.includes('src="design-gallery.js?v=57"'));
+ assert.ok(html.includes('src="design-gallery.js?v=62"'));
  assert.ok(html.includes('href="design-gallery.css?v=48"'));
 });
 test("Gallery route is distinct from legacy #designs studio tab",()=>{

@@ -211,9 +211,9 @@ function inkAsset(src){
  }
  return cached.loaded||cached.image.complete&&cached.image.naturalWidth?cached.image:null;
 }
-function artFor(d){
+function artFor(d,sampling=1){
  const box=getBounds(d);
- const w=Math.max(4,Math.round(box.w*1122)),h=Math.max(4,Math.round(box.h*1402));
+ const w=Math.max(4,Math.round(box.w*1122*sampling)),h=Math.max(4,Math.round(box.h*1402*sampling));
  const c=document.createElement('canvas');c.width=w;c.height=h;
  const p=c.getContext('2d');
  if(d.kind==='image'){
@@ -223,7 +223,7 @@ function artFor(d){
   p.fillStyle=d.color||'#ffffff';
   p.textAlign='center';p.textBaseline='middle';
   p.direction=/[\u0600-\u06FF]/.test(d.text||'')?'rtl':'ltr';
-  p.font=(Number(d.fontWeight)||900)+' '+Math.round(textSize(d,1122)*(Number(d.fontScale)||1))+'px "'+(d.font||'Impact')+'",Arial,sans-serif';
+  p.font=(Number(d.fontWeight)||900)+' '+Math.round(textSize(d,1122)*(Number(d.fontScale)||1)*sampling)+'px "'+(d.font||'Impact')+'",Arial,sans-serif';
   p.fillText(d.text||'',w*.5,h*.5,w*.97);
  }
  return c;
@@ -323,34 +323,45 @@ function heartArt(d,image){
  p.fillText(d.initials,(m.actualBoundingBoxLeft-m.actualBoundingBoxRight)/2,(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2);
  initialArtCache.set(d,{colors,text:d.initials,size:d.initialSize,art});return art;
 }
-function drawInk(target,photo,targetView,quality){
+function drawInk(target,photo,targetView,quality,density=1){
+ const sampling=Math.min(3,Math.max(1.5,density*1.5));
  for(const d of designs.filter(item=>item.view===targetView)){
-  const art=d.kind==='image'?inkAsset(d.src):artFor(d);
+  const art=d.kind==='image'?inkAsset(d.src):artFor(d,sampling);
   if(!art)continue;
   let source=hasInitial(d)?heartArt(d,art):art;
   if(window.TEKO_ONLY.active(d))source=window.TEKO_ONLY.art(d,art,d.onlyPhoto?inkAsset(d.onlyPhoto):null);
   const base=getBounds(d),r=rotationOf(d),box=rotatedBox(base,r);
   if(r){
    const c=document.createElement('canvas');
-   c.width=Math.max(1,Math.ceil(box.w*1122));c.height=Math.max(1,Math.ceil(box.h*1402));
+   c.width=Math.max(1,Math.ceil(box.w*1122*sampling));c.height=Math.max(1,Math.ceil(box.h*1402*sampling));
    const ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';
    ctx.scale(c.width/(box.w*1122),c.height/(box.h*1402));
    ctx.translate(box.w*561,box.h*701);ctx.rotate(r*Math.PI/180);
    ctx.drawImage(source,-base.w*561,-base.h*701,base.w*1122,base.h*1402);
    source=c;
   }
-  window.TEKO_FABRIC.print(target,photo,source,box,quality);
+  window.TEKO_FABRIC.print(target,photo,source,box,quality,density);
  }
 }
+function editorInkWidth(cssWidth,pixelRatio){
+ return Math.min(2244,Math.max(1122,Math.ceil(cssWidth*(pixelRatio||1))));
+}
 function paintInk(){
+ const displayWidth=printCanvas.getBoundingClientRect().width;
+ if(!displayWidth)return;
+ const w=editorInkWidth(displayWidth,window.devicePixelRatio),h=Math.round(w*1402/1122);
+ if(printCanvas.width!==w||printCanvas.height!==h){printCanvas.width=w;printCanvas.height=h;}
+ printCtx.setTransform(w/1122,0,0,h/1402,0,0);
  printCtx.clearRect(0,0,1122,1402);
  if(!(color[0]==='زيتي'?photoCache[view]:colorPhotoCache[realPhotoKey(color[0],view)]))return;
- drawInk(printCtx,canvas,view,!dragging&&!nearGesture);
+ drawInk(printCtx,canvas,view,!dragging&&!nearGesture,w/1122);
 }
 function scheduleInk(){
  if(inkScheduled)return;inkScheduled=true;
  requestAnimationFrame(()=>{inkScheduled=false;paintInk()});
 }
+if('ResizeObserver' in window)new ResizeObserver(scheduleInk).observe($('photo'));
+window.addEventListener('resize',scheduleInk);
 function hex(h){h=h.slice(1);return[parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]}
 function loadOlivePhoto(targetView,priority='auto'){
  if(photoCache[targetView])return Promise.resolve(photoCache[targetView]);

@@ -6,15 +6,24 @@
  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
  const makeCanvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
  const luma=(data,i)=>data[i]*.2126+data[i+1]*.7152+data[i+2]*.0722;
- function print(output,hoodie,artwork,bounds,highQuality=false){
+ function print(output,hoodie,artwork,bounds,highQuality=true,density=1){
   const x=bounds.x*1122,y=bounds.y*1402,w=bounds.w*1122,h=bounds.h*1402;
   if(!artwork||!(w>1&&h>1))return;
-  // Fast drag preview; full-resolution output on download.
-  const scale=highQuality?1:Math.min(1,440/Math.max(w,h));
+  // Sample the original artwork above the final display density even while moving.
+  const scale=Math.min(3,Math.max(1.5,density*1.5),1800/Math.max(w,h));
+  output.imageSmoothingEnabled=true;output.imageSmoothingQuality='high';
   const W=Math.max(3,Math.round(w*scale)),H=Math.max(3,Math.round(h*scale));
   const source=makeCanvas(W,H),sourceCtx=source.getContext('2d',{willReadFrequently:true});
   sourceCtx.imageSmoothingQuality="high";
   sourceCtx.drawImage(artwork,0,0,W,H);
+  if(!highQuality){
+   // During a pointer gesture use canvas compositing instead of a JS pixel loop.
+   // source-atop keeps the artwork alpha and never paints outside its silhouette.
+   sourceCtx.save();sourceCtx.globalCompositeOperation='source-atop';
+   sourceCtx.filter='grayscale(1)';sourceCtx.globalAlpha=.10;
+   sourceCtx.drawImage(hoodie,-x*W/w,-y*H/h,1122*W/w,1402*H/h);sourceCtx.restore();
+   output.drawImage(source,x,y,w,h);return;
+  }
   const pad=Math.max(16,Math.round(Math.min(W,H)*.09));
   const pw=W+pad*2,ph=H+pad*2,sx=W/w,sy=H/h;
   // Include a padded area of the actual hoodie to prevent blur halos along print edges.
@@ -22,10 +31,10 @@
   const fabricCtx=fabricCanvas.getContext('2d',{willReadFrequently:true});
   fabricCtx.drawImage(hoodie,pad-x*sx,pad-y*sy,1122*sx,1402*sy);
   const small=makeCanvas(pw,ph),smallCtx=small.getContext('2d',{willReadFrequently:true});
-  smallCtx.filter='blur(1.2px)';
+  smallCtx.filter='blur('+1.2*scale+'px)';
   smallCtx.drawImage(fabricCanvas,0,0);smallCtx.filter='none';
   const large=makeCanvas(pw,ph),largeCtx=large.getContext('2d',{willReadFrequently:true});
-  largeCtx.filter='blur('+Math.max(6,Math.round(Math.min(W,H)*.06))+'px)';
+  largeCtx.filter='blur('+Math.max(6*scale,Math.round(Math.min(W,H)*.06))+'px)';
   largeCtx.drawImage(fabricCanvas,0,0);largeCtx.filter='none';
   try{
    const ink=sourceCtx.getImageData(0,0,W,H).data;
@@ -41,7 +50,7 @@
     if(i%5===0){avg+=val;count++;}
    }
    avg=count?avg/count:130;
-   const radius=clamp(Math.round(W*.016),2,8);
+   const radius=clamp(Math.round(W*.016),Math.round(2*scale),Math.round(8*scale));
    for(let yy=0;yy<H;yy++){
     const up=Math.max(0,yy-radius),down=Math.min(H-1,yy+radius);
     for(let xx=0;xx<W;xx++){
@@ -50,7 +59,7 @@
      const lX=shadeLum[yy*W+Math.min(W-1,xx+radius)]-shadeLum[yy*W+Math.max(0,xx-radius)];
      const lY=shadeLum[down*W+xx]-shadeLum[up*W+xx];
      // Inverse-map the ink over the photograph's local fold gradients.
-     const ox=clamp(lX*.27,-5.5,5.5),oy=clamp(lY*.22,-4.5,4.5);
+     const ox=clamp(lX*.27,-5.5,5.5)*scale,oy=clamp(lY*.22,-4.5,4.5)*scale;
      // Interpolate premultiplied colors to keep transparent edges free of halos.
      const ax=xx+ox,ay=yy+oy;
      if(ax<=-1||ay<=-1||ax>=W||ay>=H)continue;
@@ -93,5 +102,5 @@
    output.drawImage(artwork,x,y,w,h);
   }
  }
- window.TEKO_FABRIC={print,version:8};
+ window.TEKO_FABRIC={print,version:9};
 })();

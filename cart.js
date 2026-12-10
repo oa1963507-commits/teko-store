@@ -156,8 +156,10 @@ function fresh(){
  location.hash="#studio";route();
 }
 function navigate(place){
- const screen=place==="cart"?"cart":place==="gallery"?"gallery":place==="studio"||place==="designs"?"studio":"home";
+ const season=place==="winter"||place==="summer";
+ const screen=season?place:place==="cart"?"cart":place==="gallery"?"gallery":place==="studio"||place==="designs"?"studio":"home";
  $("home").hidden=screen!=="home";
+ $("winterPage").hidden=screen!=="winter";$("summerPage").hidden=screen!=="summer";
  $("studioView").hidden=screen!=="studio";
  $("cartPage").hidden=screen!=="cart";
  $("galleryPage").hidden=screen!=="gallery";
@@ -176,7 +178,7 @@ function navigate(place){
 }
 function route(){
  const routeName=location.hash.slice(1);
- navigate(routeName==="cart"?"cart":routeName==="gallery"?"gallery":["studio","editor","checkout"].includes(routeName)?"studio":
+ navigate(["winter","summer"].includes(routeName)?routeName:routeName==="cart"?"cart":routeName==="gallery"?"gallery":["studio","editor","checkout"].includes(routeName)?"studio":
   ["designs","studio-designs"].includes(routeName)?"designs":"home");
  if(routeName==="checkout")setTimeout(()=>$("checkout").scrollIntoView({behavior:"smooth",block:"start"}),120);
 }

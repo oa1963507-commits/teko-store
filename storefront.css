@@ -342,3 +342,12 @@ body{background:#08080b;color:#f7f4f7}
 @media(prefers-reduced-motion:reduce){
  .home-product-art img{transition:none}
 }
+
+.seasonal-page[hidden]{display:none!important}
+.seasonal-page{padding-block:32px 76px}
+.season-back{display:inline-block;color:#d6b4bd;font-size:.85rem;margin-bottom:22px}
+.seasonal-page h1{font-size:clamp(2rem,5vw,4rem);margin:.15em 0}
+.summer-panel{border:1px solid #674149;border-radius:24px;background:linear-gradient(125deg,#352128,#141217);padding:clamp(24px,6vw,80px)}
+.summer-panel h2{font-size:clamp(18px,3vw,30px);margin:12px 0}
+.summer-panel p{color:#d3c8ce;line-height:1.85;margin-bottom:25px}
+@media(min-width:851px) and (max-width:1150px){.site-header{gap:9px}.site-nav{gap:2px}.site-nav a{padding-inline:8px}}

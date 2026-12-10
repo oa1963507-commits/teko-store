@@ -113,6 +113,30 @@ const areas={
 };
 function scaleW(){return .66/SIZES[size][0]}
 function getBounds(d){const w=d.w*scaleW(),h=d.h*scaleW()*(1122/1402);return{x:d.x,y:d.y,w,h}}
+function rotationOf(d){return Number.isFinite(d?.rotation)?d.rotation:0}
+function rotatedPoint(b,r,u,v){
+ const t=r*Math.PI/180,c=Math.cos(t),s=Math.sin(t),x=(u-.5)*b.w*1122,y=(v-.5)*b.h*1402;
+ return [b.x+b.w/2+(x*c-y*s)/1122,b.y+b.h/2+(x*s+y*c)/1402];
+}
+function rotatedBox(b,r){
+ if(!r)return b;
+ const pts=[[0,0],[0,1],[1,0],[1,1]].map(([u,v])=>rotatedPoint(b,r,u,v));
+ const x=Math.min(...pts.map(p=>p[0])),y=Math.min(...pts.map(p=>p[1]));
+ return {x,y,w:Math.max(...pts.map(p=>p[0]))-x,h:Math.max(...pts.map(p=>p[1]))-y};
+}
+function insideSurface(b,r,poly){
+ for(let i=0;i<=6;i++)for(let j=0;j<=6;j++)if(!pointInPoly(...rotatedPoint(b,r,i/6,j/6),poly))return false;
+ return true;
+}
+function hitsZone(b,r,z){
+ if(!r)return overlaps(b,z);
+ const a=[[0,0],[1,0],[1,1],[0,1]].map(([u,v])=>rotatedPoint(b,r,u,v));
+ const q=[[z.x,z.y],[z.x+z.w,z.y],[z.x+z.w,z.y+z.h],[z.x,z.y+z.h]];
+ return [[1,0],[0,1],[a[1][1]-a[0][1],a[0][0]-a[1][0]],[a[2][1]-a[1][1],a[1][0]-a[2][0]]].every(([x,y])=>{
+  const p=a.map(v=>v[0]*x+v[1]*y),t=q.map(v=>v[0]*x+v[1]*y);
+  return Math.min(...p)<Math.max(...t)&&Math.min(...t)<Math.max(...p);
+ });
+}
 function textSize(d,displayWidth){const b=getBounds(d),boxW=b.w*displayWidth,boxH=b.h*displayWidth*1402/1122,chars=Array.from(d.text||'A').length;return Math.max(8,Math.min(boxH*.74,boxW/Math.max(1,chars*.62)))}
 function overlaps(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y}
 function pointInPoly(x,y,polygon){
@@ -133,18 +157,18 @@ function onPrintablePart(b,targetView){
  });
 }
 function violations(d){
- const b=getBounds(d);
+ const base=getBounds(d),r=rotationOf(d),b=rotatedBox(base,r);
  // Approved extra islands override ONLY their named former restriction.
  // Legacy torso/sleeve surfaces and all other stitch restrictions are preserved.
- const extraZone=window.TEKO_EXTRA_PRINT?.match(d.view,b)||null;
+ const extraZone=r?window.TEKO_EXTRA_PRINT?.zones[d.view]?.find(z=>insideSurface(base,r,z.polygon)):window.TEKO_EXTRA_PRINT?.match(d.view,b)||null;
  const crossesHoodAndBack=d.view==='back'&&!extraZone&&
    b.y<areas.back[0].y+areas.back[0].h&&b.y+b.h>.294&&
-   overlaps(b,areas.back[0]);
+   hitsZone(base,r,areas.back[0]);
  const result=crossesHoodAndBack?
    [{...b,label:'التصميم عابر بين قماش الكابيشو والظهر؛ انقله بالكامل لإحدى المنطقتين أو صغّره'}]:[];
- result.push(...areas[d.view].filter(zone=>overlaps(b,zone)&&
+ result.push(...areas[d.view].filter(zone=>hitsZone(base,r,zone)&&
    !(extraZone&&extraZone.unblocks.includes(zone.label))));
- if(!onPrintablePart(b,d.view)&&!extraZone)result.push({...b,label:'خارج القماش أو مساحة الطباعة المتاحة'});
+ if(!extraZone&&!(r?PRINT_SURFACES[d.view].some(poly=>insideSurface(base,r,poly)):onPrintablePart(b,d.view)))result.push({...b,label:'خارج القماش أو مساحة الطباعة المتاحة'});
  if(d.w>PRINT_LIMITS.width+.001||d.h>PRINT_LIMITS.height+.001)result.push({...b,label:'تجاوز مقاس الطباعة 40 × 60 سم'});
  return result;
 }
@@ -292,7 +316,19 @@ function heartArt(d,image){
 function drawInk(target,photo,targetView,quality){
  for(const d of designs.filter(item=>item.view===targetView)){
   const art=d.kind==='image'?inkAsset(d.src):artFor(d);
-  if(art)window.TEKO_FABRIC.print(target,photo,hasInitial(d)?heartArt(d,art):art,getBounds(d),quality);
+  if(!art)continue;
+  let source=hasInitial(d)?heartArt(d,art):art;
+  const base=getBounds(d),r=rotationOf(d),box=rotatedBox(base,r);
+  if(r){
+   const c=document.createElement('canvas');
+   c.width=Math.max(1,Math.ceil(box.w*1122));c.height=Math.max(1,Math.ceil(box.h*1402));
+   const ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';
+   ctx.scale(c.width/(box.w*1122),c.height/(box.h*1402));
+   ctx.translate(box.w*561,box.h*701);ctx.rotate(r*Math.PI/180);
+   ctx.drawImage(source,-base.w*561,-base.h*701,base.w*1122,base.h*1402);
+   source=c;
+  }
+  window.TEKO_FABRIC.print(target,photo,source,box,quality);
  }
 }
 function paintInk(){
@@ -398,7 +434,7 @@ function renderDesigns(){
  designs.filter(d=>d.view===view).forEach(d=>{
   const b=getBounds(d),el=document.createElement('div');
   el.className='design'+(selectedId===d.id&&showTools?' selected':'');
-  el.dataset.id=d.id;
+  el.dataset.id=d.id;el.style.direction='ltr';el.style.transformOrigin='center';el.style.transform='rotate('+rotationOf(d)+'deg)';
   el.setAttribute('aria-label','تحريك تصميم '+(d.sourceName||d.text||''));
   el.style.left=(b.x*100)+'%';el.style.top=(b.y*100)+'%';
   el.style.width=(b.w*100)+'%';el.style.height=(b.h*100)+'%';
@@ -434,7 +470,7 @@ function renderZones(){
  // Show the exact artwork that needs moving/resizing, not the entire old
  // prohibited zone (which made a large red rectangle obscure the hood).
  const currentErrors=showTools?designs.filter(d=>d.view===view)
-   .map(d=>({bounds:getBounds(d),issue:violations(d)[0]}))
+   .map(d=>({bounds:rotatedBox(getBounds(d),rotationOf(d)),issue:violations(d)[0]}))
    .filter(item=>item.issue):[];
  for(const {bounds,issue} of currentErrors){
   const box=document.createElement('div');
@@ -478,6 +514,8 @@ function renderEditTools(){
   $('heartInitialSize').value=d.initialSize;
   $('heartSizeValue').textContent=d.initialSize+'%';
  }
+ $('designAngle').disabled=!selected;$('angleReset').disabled=!selected||!rotationOf(d);
+ $('designAngle').value=rotationOf(d);$('angleValue').textContent=rotationOf(d)+'°';
  $('editTools').style.opacity=selected?'1':'.5';
  for(const name of ['designWidth','designHeight','removeSelected','lockRatio','duplicateSelected','bringFront','sendBack'])$(name).disabled=!selected;
  $('designWidth').value=selected?Number(d.w.toFixed(1)):'';
@@ -498,6 +536,14 @@ function renderEditTools(){
  }
  $('clearDesigns').disabled=designs.length===0;
 }
+let angleSession=null;
+$('designAngle').addEventListener('input',e=>{
+ const d=current();if(!d)return;
+ if(angleSession!==d){snapshot();angleSession=d;}
+ d.rotation=Number(e.target.value);renderDesigns();
+});
+for(const event of ['change','blur','pointercancel'])$('designAngle').addEventListener(event,()=>{angleSession=null;});
+$('angleReset').addEventListener('click',()=>{const d=current();if(d&&rotationOf(d)){snapshot();d.rotation=0;renderDesigns();}});
 for(const id of ['heartInitials','heartInitialSize']){
  const field=$(id);
  field.addEventListener('focus',()=>{if(hasInitial(current()))snapshot();});
@@ -648,7 +694,7 @@ function positionQuickDock(){
  if(!d||dock.hidden)return;
  const w=layer.clientWidth,h=layer.clientHeight;
  if(!w||!h)return;
- const box=getBounds(d);
+ const box=rotatedBox(getBounds(d),rotationOf(d));
  const x=Math.max(22,Math.min(w-22,(box.x+box.w/2)*w));
  const end=(box.y+box.h)*h+9;
  const y=end<=h-43?end:Math.max(8,box.y*h-44);
@@ -672,6 +718,7 @@ function renderQuickDock(){
  menu.hidden=!quickMenuOpen;
  if(quickMenuOpen){
   menu.innerHTML='<div class="quick-design-heading">إعدادات التصميم</div>'+
+   '<button type="button" class="quick-action" data-quick="rotate">تدوير التصميم · '+rotationOf(d)+'°</button>'+
    '<div class="quick-design-actions">'+
    '<button class="quick-action" type="button" data-quick="duplicate">⧉ تكرار</button>'+
    '<button class="quick-action" type="button" data-quick="ratio">'+(d.keepRatio===false?'🔓 قفل التناسب':'🔒 فتح التناسب')+'</button>'+
@@ -705,6 +752,7 @@ $('quickDesignMenu').addEventListener('click',e=>{
  e.preventDefault();e.stopPropagation();
  const action=btn.dataset.quick;
  const d=current();if(!d)return;
+ if(action==='rotate'){closeQuickMenu();$('designAngle').scrollIntoView({block:'center'});$('designAngle').focus({preventScroll:true});return;}
  if(action==='text'){
   closeQuickMenu();
   $('selectedTextTools').scrollIntoView({behavior:'smooth',block:'center'});
@@ -754,7 +802,8 @@ window.addEventListener('pointermove',e=>{
   d.x=Math.max(-.12,Math.min(1.08,dragging.x+dx));
   d.y=Math.max(-.12,Math.min(1.08,dragging.y+dy));
  }else{
-  const cmX=dx/scaleW(),cmY=dy/(scaleW()*1122/1402);
+  const a=rotationOf(d)*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+  const cmX=(dx*c+dy*1402/1122*s)/scaleW(),cmY=(-dx*s+dy*1402/1122*c)/scaleW();
   let w,h;
   if(d.keepRatio===false){w=dragging.w+cmX;h=dragging.h+cmY}
   else{
@@ -763,6 +812,8 @@ window.addEventListener('pointermove',e=>{
   }
   const measured=clampPrintSize(d,Math.max(2,w),Math.max(2,h));
   d.w=measured.w;d.h=measured.h;
+  const dw=(d.w-dragging.w)*scaleW()/2,dh=(d.h-dragging.h)*scaleW()/2;
+  d.x=dragging.x+(c-1)*dw-s*dh;d.y=dragging.y+(s*dw+(c-1)*dh)*1122/1402;
  }
  const el=layer.querySelector('[data-id="'+d.id+'"]');
  if(el){
@@ -877,7 +928,7 @@ function orderObject(code){
   print:{maxWidthCm:PRINT_LIMITS.width,maxHeightCm:PRINT_LIMITS.height,warning:'Preview measurements and printable areas are approximate and must be confirmed for production.'},
   designs:designs.map((d,index)=>({
    ...heartDetails(d),
-   number:index+1,view:d.view,viewArabic:VIEW_NAMES[d.view],kind:d.kind,
+   rotationDegrees:rotationOf(d),number:index+1,view:d.view,viewArabic:VIEW_NAMES[d.view],kind:d.kind,
    name:d.sourceName||null,text:d.kind==='text'?d.text:null,font:d.kind==='text'?d.font:null,
    fontWeight:d.kind==='text'?(d.fontWeight||900):null,
    fontScale:d.kind==='text'?(d.fontScale||1):null,color:d.kind==='text'?d.color:null,
@@ -906,7 +957,7 @@ function orderSheetText(code){
   lines.push(d.number+') '+d.viewArabic+' | '+(d.kind==='text'?'نص: '+d.text:'ملف: '+d.name)+
     ' | '+d.widthCm+' × '+d.heightCm+' سم'+
     (d.kind==='text'?' | خط: '+d.font+' | لون: '+d.color:'')+
-    ' | X: '+(d.relativePosition.x*100).toFixed(1)+'% Y: '+(d.relativePosition.y*100).toFixed(1)+'%');
+    ' | دوران: '+d.rotationDegrees+'° | X: '+(d.relativePosition.x*100).toFixed(1)+'% Y: '+(d.relativePosition.y*100).toFixed(1)+'%');
  }
  if(!data.designs.length)lines.push('بدون طباعة');
  lines.push('', 'تنبيه: مساحات الطباعة المعروضة تقريبية ويجب تأكيدها قبل الإنتاج.',
@@ -1032,7 +1083,7 @@ function orderMessage(code, downloadUrl=''){
  const artwork=designs.map((d,i)=>(
   (i+1)+'. '+VIEW_NAMES[d.view]+' — '+(d.kind==='text'?'عبارة: '+d.text:'تصميم: '+d.sourceName)+
   ' — عرض '+(+d.w).toFixed(1)+' سم × ارتفاع '+(+d.h).toFixed(1)+' سم'+
-  ' — الموضع النسبي ('+(d.x*100).toFixed(1)+'%, '+(d.y*100).toFixed(1)+'%)'+
+  ' — دوران '+rotationOf(d)+'° — الموضع النسبي ('+(d.x*100).toFixed(1)+'%, '+(d.y*100).toFixed(1)+'%)'+
   (d.kind==='text'?' — الخط '+d.font+' — اللون '+d.color:'')
  )).join('\n')||'بدون طباعة';
  const attachment=downloadUrl

@@ -97,7 +97,7 @@ test("Production blocking logic still rejects mixed illegal prints",()=>{
 test("New visual guide stays optional and cannot change export files",()=>{
  const html=fs.readFileSync(path.join(root,"index.html"),"utf8");
  const idxNew=html.indexOf('<script src="additional-print-zones.js?v=49">');
- const idxEditor=html.indexOf('<script src="app.js?v=50">');
+ const idxEditor=html.indexOf('<script src="app.js?');
  assert.ok(idxNew>0&&idxEditor>idxNew,"Zone module must run before editor");
  assert.match(html,/id="additionalPrintZonesBtn"/);
  assert.match(code,/showTools&&showAdditionalZoneGuides/);
@@ -126,7 +126,7 @@ test("Moving screenshot 2 artwork completely below hood is permitted",()=>{
  assert.deepEqual(api.violations(sample),[]);
 });
 test("Error box focuses rejected artwork, not the former whole hood ban",()=>{
- assert.match(code,/bounds:getBounds\(d\),issue:violations\(d\)\[0\]/);
+ assert.match(code,/bounds:rotatedBox\(getBounds\(d\),rotationOf\(d\)\),issue:violations\(d\)\[0\]/);
  assert.doesNotMatch(code,/currentErrors=showTools\?designs\.filter\(d=>d\.view===view\)\.flatMap\(d=>violations\(d\)\)/);
 });
 
@@ -168,4 +168,13 @@ test("Old protected seams outside the approved green remain blocked",()=>{
    assert.ok(api.violations(d).length>0);
   }
  }
+});
+
+test("Rotating a narrow left sleeve print across the seam changes its validity",()=>{
+ const api=editor(),d=example("front",.18,.48,2,20);
+ assert.deepEqual(api.violations(d),[]);
+ d.rotation=90;
+ assert.ok(api.violations(d).length);
+ d.rotation=180;
+ assert.deepEqual(api.violations(d),[]);
 });

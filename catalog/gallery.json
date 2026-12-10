@@ -971,6 +971,14 @@
       "originalName": "2.webp",
       "sha256": "38378ffc72a90ddac220304c2d5fa3ed6c282b3b912a69215b4cfc14a50d5a48",
       "featured": true
+    },
+    {
+      "id": "only-you-photo",
+      "title": "ONLY YOU — صورتك وعبارتك",
+      "category": "قوالب قابلة للتعديل",
+      "kind": "image",
+      "src": "assets/design-gallery/021-in-your-arms-i-ve-found-my-safe-place-and-in-your-heart-i-ve.png",
+      "featured": true
     }
   ]
 }

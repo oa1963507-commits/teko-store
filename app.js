@@ -246,6 +246,7 @@ function loadInitialFont(src=heartAsset){
  return heartFonts.get(src).promise;
 }
 function heartDetails(d){
+ if(window.TEKO_ONLY.active(d))return {template:d.template,caption:d.caption??window.TEKO_ONLY.caption,customPhoto:!!d.onlyPhoto,zoom:d.zoom||1,panX:d.panX??50,panY:d.panY??50};
  if(!hasInitial(d))return {};
  const data={initials:d.initials,initialSize:d.initialSize,font:'Magneto Bold'};
  if(d.src===dateHeartAsset)Object.assign(data,{font:'Arial Bold',separator:d.separator,date:d.hideDate?'':d.heartDate});
@@ -318,6 +319,7 @@ function drawInk(target,photo,targetView,quality){
   const art=d.kind==='image'?inkAsset(d.src):artFor(d);
   if(!art)continue;
   let source=hasInitial(d)?heartArt(d,art):art;
+  if(window.TEKO_ONLY.active(d))source=window.TEKO_ONLY.art(d,art,d.onlyPhoto?inkAsset(d.onlyPhoto):null);
   const base=getBounds(d),r=rotationOf(d),box=rotatedBox(base,r);
   if(r){
    const c=document.createElement('canvas');
@@ -403,6 +405,7 @@ function addDesign(d){
   sourceName:d.sourceName||'تصميم',text:d.text||'',font:d.font||'Impact',fontWeight:Number(d.fontWeight)||900,fontScale:Number(d.fontScale)||1,color:d.color||'#ffffff',
   x:sleeve?.435:.425,y:sleeve?.415:.355,w,h,ratio:aspect,keepRatio:true
  };
+ if(d.template===window.TEKO_ONLY.id)newItem.template=d.template;
  if(d.src===dateHeartAsset)Object.assign(newItem,{heartDate:defaultHeartDate,hideDate:false,separator:'&'});
  if(d.src===heartAsset||d.src===dateHeartAsset){newItem.initials='A';newItem.initialSize=100;}
  designs.push(newItem);
@@ -420,7 +423,7 @@ window.TEKO_GALLERY_USE=async galleryItem=>{
   if(!src)return false;
   if(src===heartAsset||src===dateHeartAsset)await loadInitialFont(src);
   const image=await loadAsset(src);
-  addDesign({kind:'image',src,sourceName:label,ratio:image.naturalWidth/image.naturalHeight});
+  addDesign({kind:'image',template:galleryItem.id===window.TEKO_ONLY.id?galleryItem.id:undefined,src,sourceName:label,ratio:image.naturalWidth/image.naturalHeight});
  }else{
   addDesign({kind:'text',text:String(galleryItem.text||label),
    font:galleryItem.font||'Impact',color:galleryItem.color||'#ffffff',sourceName:label});
@@ -500,6 +503,7 @@ $('additionalPrintZonesBtn')?.addEventListener('click',()=>{
 });
 function renderEditTools(){
  const d=current(),selected=!!d,textSelected=!!d&&d.kind==='text';
+ window.TEKO_ONLY.sync(d,showTools);
  const dated=hasInitial(d)&&d.src===dateHeartAsset;
  $('dateHeartTools').hidden=!dated;
  if(dated){
@@ -869,6 +873,7 @@ async function makePreview(targetView=view,format='image/png',quality=0.92){
  const im=await loadRealPhoto(color[0],targetView,'high');
  if(!im)throw new Error('صورة اللون لم تُحمّل بعد');
  for(const d of designs.filter(x=>x.view===targetView&&x.kind==='image')){
+  if(window.TEKO_ONLY.active(d)&&d.onlyPhoto&&!inkAsset(d.onlyPhoto))inkCache.set(d.onlyPhoto,{image:await loadAsset(d.onlyPhoto),loaded:true});
   if(hasInitial(d))await loadInitialFont(d.src);
   if(!inkAsset(d.src))inkCache.set(d.src,{image:await loadAsset(d.src),loaded:true});
  }
@@ -898,6 +903,13 @@ async function collectOriginalArtworks(){
  for(let i=0;i<designs.length;i++){
   const d=designs[i];
   if(d.kind==='image'&&d.src){
+   if(window.TEKO_ONLY.active(d)){
+    const base=inkAsset(d.src)||await loadAsset(d.src),photo=d.onlyPhoto?(inkAsset(d.onlyPhoto)||await loadAsset(d.onlyPhoto)):null;
+    const art=window.TEKO_ONLY.art(d,base,photo);
+    const c=document.createElement('canvas');c.width=1907;c.height=1708;c.getContext('2d').drawImage(art,0,0);
+    const blob=await new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('تعذر تجهيز ONLY YOU')),'image/png'));
+    originals.push({name:originalFilename('only-you','image/png',i+1),blob});continue;
+   }
    if(hasInitial(d)){
     await loadInitialFont(d.src);
     const art=heartArt(d,inkAsset(d.src)||await loadAsset(d.src));
@@ -1585,4 +1597,4 @@ $('adminToggle').addEventListener('click',()=>{$('admin').classList.toggle('show
 $('savePrice').addEventListener('click',()=>{store.price=Math.max(0,Number($('adminPrice').value)||650);store.discount=Math.max(0,Math.min(95,Number($('adminDiscount').value)||0));persist();renderPrice();notify('تم تحديث السعر محليًا في هذه التجربة')});
 $('adminAddDesign').addEventListener('click',async()=>{const name=$('adminDesignName').value.trim(),file=$('adminDesignFile').files[0];if(!name||!file){notify('أدخل الاسم واختر ملف التصميم');return}if(file.size>2*1024*1024){notify('حد الصورة في المعرض المحلي 2 ميجابايت. رفع تصميمات المعرض لا يستخدم Supabase.');return}const src=await fileData(file);store.gallery.unshift({id:id(),name,src});if(!persist()){store.gallery.shift();return}renderGallery();$('adminDesignName').value='';$('adminDesignFile').value='';notify('تمت إضافة التصميم محليًا لهذا المتصفح فقط — بدون استخدام Supabase')});
 // Initialize
-renderAll();renderPrice();renderGallery();renderOrders();loadImages();
+window.TEKO_ONLY.bind();renderAll();renderPrice();renderGallery();renderOrders();loadImages();

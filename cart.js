@@ -181,11 +181,11 @@ function route(){
  if(routeName==="checkout")setTimeout(()=>$("checkout").scrollIntoView({behavior:"smooth",block:"start"}),120);
 }
 function designInfo(d){
- return {...(hasInitial(d)?{initials:d.initials,initialSize:d.initialSize}:{}),view:d.view,kind:d.kind,name:String(d.sourceName||"").slice(0,60),
+ return {...heartDetails(d),view:d.view,kind:d.kind,name:String(d.sourceName||"").slice(0,60),
   text:d.kind==="text"?String(d.text||"").slice(0,90):null,
   widthCm:+Number(d.w).toFixed(2),heightCm:+Number(d.h).toFixed(2),
   x:+Number(d.x).toFixed(4),y:+Number(d.y).toFixed(4),
-  font:d.kind==="text"?String(d.font||"").slice(0,35):null};
+  font:hasInitial(d)?heartDetails(d).font:d.kind==="text"?String(d.font||"").slice(0,35):null};
 }
 function payload(code){
  const qty=count(),total=amount();

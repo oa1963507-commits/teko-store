@@ -961,6 +961,16 @@
       "originalName": "♥ copy.png",
       "sha256": "d7f86f43c9b556afc2153f5fee45dcd25e77ae8b359b2dab2fc6a7a4436e03ab",
       "featured": false
+    },
+    {
+      "id": "heart-date",
+      "title": "قلب بالحروف والتاريخ",
+      "category": "قلوب",
+      "kind": "image",
+      "src": "assets/design-gallery/heart-date.png",
+      "originalName": "2.webp",
+      "sha256": "38378ffc72a90ddac220304c2d5fa3ed6c282b3b912a69215b4cfc14a50d5a48",
+      "featured": true
     }
   ]
 }

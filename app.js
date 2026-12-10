@@ -205,7 +205,7 @@ function inkAsset(src){
  let cached=inkCache.get(src);
  if(!cached){
   const image=new Image();cached={image,loaded:false};inkCache.set(src,cached);
-  image.onload=()=>{cached.loaded=true;scheduleInk();const d=current();if(d?.template==='check-eyes-photo'&&(src===d.src||src===d.onlyPhoto))window.TEKO_ONLY.sync(d,showTools)};
+  image.onload=()=>{cached.loaded=true;scheduleInk();const d=current();if(d?.src===src)syncInkControls(d);if(d?.template==='check-eyes-photo'&&(src===d.src||src===d.onlyPhoto))window.TEKO_ONLY.sync(d,showTools)};
   image.onerror=()=>inkCache.delete(src);
   image.src=src;
  }
@@ -248,7 +248,7 @@ function loadInitialFont(src=heartAsset){
 function heartDetails(d){
  const inks=Object.fromEntries(inkFields.filter(k=>d[k]).map(k=>[k,d[k]]));
  if(window.TEKO_ONLY.active(d))return {...inks,template:d.template,caption:d.caption??window.TEKO_ONLY.defaultCaption(d),customPhoto:!!d.onlyPhoto,freeCrop:!!d.freeCrop,zoom:d.zoom||1,panX:d.panX??50,panY:d.panY??50};
- if(!hasInitial(d))return {};
+ if(!hasInitial(d))return d.inkMap?{inkMap:{...d.inkMap}}:{};
  const data={...inks,initials:d.initials,initialSize:d.initialSize,font:'Magneto Bold'};
  if(d.src===dateHeartAsset)Object.assign(data,{font:'Arial Bold',separator:d.separator,date:d.hideDate?'':d.heartDate});
  return data;
@@ -330,6 +330,7 @@ function drawInk(target,photo,targetView,quality,density=1){
   if(!art)continue;
   let source=hasInitial(d)?heartArt(d,art):art;
   if(window.TEKO_ONLY.active(d))source=window.TEKO_ONLY.art(d,art,d.onlyPhoto?inkAsset(d.onlyPhoto):null);
+  else if(!hasInitial(d)&&d.kind==='image'&&d.inkMap)source=window.TEKO_INKS.art(d,art);
   const base=getBounds(d),r=rotationOf(d),box=rotatedBox(base,r);
   if(r){
    const c=document.createElement('canvas');
@@ -425,6 +426,7 @@ function addDesign(d){
   sourceName:d.sourceName||'تصميم',text:d.text||'',font:d.font||'Impact',fontWeight:Number(d.fontWeight)||900,fontScale:Number(d.fontScale)||1,color:d.color||'#ffffff',
   x:sleeve?.435:.425,y:sleeve?.415:.355,w,h,ratio:aspect,keepRatio:true
  };
+ if(newItem.kind==='text')newItem.initialInk=newItem.color;
  if(window.TEKO_ONLY.accepts(d.template))newItem.template=d.template;
  if(d.src===dateHeartAsset)Object.assign(newItem,{heartDate:defaultHeartDate,hideDate:false,separator:'&'});
  if(d.src===heartAsset||d.src===dateHeartAsset){newItem.initials='A';newItem.initialSize=100;}
@@ -523,13 +525,43 @@ $('additionalPrintZonesBtn')?.addEventListener('click',()=>{
 });
 function syncInkControls(d){
  const check=d?.template==='check-eyes-photo',only=d?.template==='only-you-photo',heart=hasInitial(d);
- $('templateInks').hidden=!showTools||!(check||only||heart);
+ $('templateInks').hidden=!showTools||!d;
+ const text=d?.kind==='text',generic=d?.kind==='image'&&!check&&!only&&!heart;
+ $('generalTextInk').parentElement.hidden=!text;
+ if(text)$('generalTextInk').value=d.color||'#ffffff';
+ const box=$('generalInkList');box.hidden=!generic;
+ if(generic){
+  const im=inkAsset(d.src),colors=im?window.TEKO_INKS.palette(im):[];
+  const signature=JSON.stringify([d.id,colors]);
+  if(box.dataset.signature!==signature){
+   box.dataset.signature=signature;box.replaceChildren();
+   const hint=document.createElement('small');hint.textContent=im?'اختار اللون اللي عايز تغيّره من ألوان الرسمة.':'جاري قراءة ألوان التصميم…';box.append(hint);
+   for(const h of colors){const label=document.createElement('label');label.style.cssText='display:inline-flex;align-items:center;gap:4px;margin:6px';
+    const chip=document.createElement('span');chip.style.cssText='width:16px;height:16px;border-radius:50%;border:1px solid #999;background:'+h;
+    const input=document.createElement('input');input.type='color';input.dataset.original=h;input.setAttribute('aria-label','تغيير اللون '+h);
+    label.append(chip,input);box.append(label);}
+  }
+  box.querySelectorAll('[data-original]').forEach(el=>el.value=d.inkMap?.[el.dataset.original]||el.dataset.original);
+ }
+
  const visible={checkFill:check,heartInk:check||heart,letterInk:heart,dateInk:heart&&d.src===dateHeartAsset,captionInk:check||only,headingInk:only};
  for(const key of inkFields){
   const el=$(key);el.parentElement.hidden=!visible[key];
   if(visible[key])el.value=d[key]||(key==='heartInk'&&check?'#e94128':'#ffffff');
  }
 }
+$('generalInkList').addEventListener('change',e=>{
+ const d=current(),h=e.target.dataset.original;if(!d||!h)return;snapshot();
+ const map={...d.inkMap,[h]:e.target.value};if(h===e.target.value)delete map[h];
+ if(Object.keys(map).length)d.inkMap=map;else delete d.inkMap;renderDesigns();
+});
+$('generalTextInk').addEventListener('input',e=>{const d=current();if(d?.kind!=='text')return;
+ if(!d.initialInk)d.initialInk=d.color||'#ffffff';snapshot();d.color=e.target.value;renderDesigns();
+});
+$('resetSelectedInks').addEventListener('click',()=>{
+ const d=current();if(!d)return;snapshot();
+ for(const k of inkFields)delete d[k];delete d.inkMap;if(d.kind==='text')d.color=d.initialInk||'#ffffff';renderDesigns();
+});
 for(const key of inkFields){
  const field=$(key);let session=null;
  field.addEventListener('input',()=>{const d=current();if(!d)return;if(d!==session){snapshot();session=d;}
@@ -952,6 +984,13 @@ async function collectOriginalArtworks(){
     const blob=await new Promise((resolve,reject)=>art.toBlob(b=>b?resolve(b):reject(Error('تعذر تجهيز ملف القلب')),'image/png'));
     originals.push({name:originalFilename('heart-'+(d.initials||'blank'),'image/png',i+1),blob});
     continue;
+   }
+   if(d.inkMap){
+    const art=window.TEKO_INKS.art(d,inkAsset(d.src)||await loadAsset(d.src));
+    if(art.toBlob){
+     const blob=await new Promise((resolve,reject)=>art.toBlob(b=>b?resolve(b):reject(Error('تعذر تصدير ألوان التصميم')),'image/png'));
+     originals.push({name:originalFilename('colored-'+(d.sourceName||'design'),'image/png',i+1),blob});continue;
+    }
    }
    if(seen.has(d.src))continue;
    seen.add(d.src);

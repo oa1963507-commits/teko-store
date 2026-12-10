@@ -44,7 +44,7 @@
   outer.append(tag);
   if(item.kind==="image"){
    const im=document.createElement("img");
-   im.src=item.src;im.loading="lazy";im.decoding="async";im.alt="تصميم "+item.title;
+   im.src=item.src===heartAsset?heartPreview:item.src;im.loading="lazy";im.decoding="async";im.alt="تصميم "+item.title;
    im.addEventListener("error",()=>{
     im.remove();
     const span=document.createElement("span");span.className="gallery-lettering";

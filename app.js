@@ -204,10 +204,43 @@ function artFor(d){
  }
  return c;
 }
+const heartAsset='assets/design-gallery/001-25-10-2026.png';
+const heartPreview='assets/templates/heart-initial.webp';
+function hasInitial(d){return d?.src===heartAsset&&typeof d.initials==='string';}
+let initialFontPromise,initialFontReady=false;
+function loadInitialFont(){
+ if(!initialFontPromise){
+  const font=new FontFace('TekoMagneto','url("assets/templates/magneto-initials.woff")');
+  initialFontPromise=font.load().then(loaded=>{
+   document.fonts.add(loaded);initialFontReady=true;scheduleInk();
+  }).catch(error=>{initialFontPromise=null;throw error;});
+ }
+ return initialFontPromise;
+}
+const initialArtCache=new WeakMap();
+function heartArt(d,image){
+ if(!initialFontReady){loadInitialFont().catch(()=>notify('تعذر تحميل خط الحروف'));return image;}
+ const cached=initialArtCache.get(d);
+ if(cached&&cached.text===d.initials&&cached.size===d.initialSize)return cached.art;
+ const art=document.createElement('canvas');art.width=image.naturalWidth;art.height=image.naturalHeight;
+ const p=art.getContext('2d');p.drawImage(image,0,0);
+ p.font='180px TekoMagneto';p.fillStyle='#fff';
+ const m=p.measureText(d.initials);
+ // Match the lettering box measured on the supplied 680 x 772 reference.
+ const w=m.actualBoundingBoxLeft+m.actualBoundingBoxRight;
+ const h=m.actualBoundingBoxAscent+m.actualBoundingBoxDescent;
+ const reference=p.measureText('A');
+ const sx=277/(reference.actualBoundingBoxLeft+reference.actualBoundingBoxRight);
+ const sy=146/(reference.actualBoundingBoxAscent+reference.actualBoundingBoxDescent);
+ const scale=Math.min(1,277/Math.max(1,w*sx),146/Math.max(1,h*sy))*d.initialSize/100;
+ p.translate(313.5,370);p.scale(sx*scale,sy*scale);
+ p.fillText(d.initials,(m.actualBoundingBoxLeft-m.actualBoundingBoxRight)/2,(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2);
+ initialArtCache.set(d,{text:d.initials,size:d.initialSize,art});return art;
+}
 function drawInk(target,photo,targetView,quality){
  for(const d of designs.filter(item=>item.view===targetView)){
   const art=d.kind==='image'?inkAsset(d.src):artFor(d);
-  if(art)window.TEKO_FABRIC.print(target,photo,art,getBounds(d),quality);
+  if(art)window.TEKO_FABRIC.print(target,photo,hasInitial(d)?heartArt(d,art):art,getBounds(d),quality);
  }
 }
 function paintInk(){
@@ -268,7 +301,7 @@ function availableGallery(){
 function renderGallery(){
  $('gallery').innerHTML=availableGallery().map(g=>{
   const name=String(g.title||g.name||'تصميم');
-  const preview=g.src?`<img alt="" loading="lazy" src="${escapeHTML(g.src)}">`:
+  const preview=g.src?`<img alt="" loading="lazy" src="${escapeHTML(g.src===heartAsset?heartPreview:g.src)}">`:
     `<span>${escapeHTML(g.text||name)}</span>`;
   return `<div class="gitem"><div class="gpreview">${preview}</div><button data-gallery="${escapeHTML(g.id)}">+ أضف ${escapeHTML(name)}</button></div>`;
  }).join('');
@@ -282,6 +315,7 @@ function addDesign(d){
   sourceName:d.sourceName||'تصميم',text:d.text||'',font:d.font||'Impact',fontWeight:Number(d.fontWeight)||900,fontScale:Number(d.fontScale)||1,color:d.color||'#ffffff',
   x:sleeve?.435:.425,y:sleeve?.415:.355,w,h,ratio:aspect,keepRatio:true
  };
+ if(d.src===heartAsset){newItem.initials='A';newItem.initialSize=100;}
  designs.push(newItem);
  selectedId=newItem.id;
  renderAll();
@@ -295,6 +329,7 @@ window.TEKO_GALLERY_USE=async galleryItem=>{
  if(galleryItem.kind==='image'||galleryItem.src){
   const src=String(galleryItem.src||'');
   if(!src)return false;
+  if(src===heartAsset)await loadInitialFont();
   const image=await loadAsset(src);
   addDesign({kind:'image',src,sourceName:label,ratio:image.naturalWidth/image.naturalHeight});
  }else{
@@ -376,6 +411,12 @@ $('additionalPrintZonesBtn')?.addEventListener('click',()=>{
 });
 function renderEditTools(){
  const d=current(),selected=!!d,textSelected=!!d&&d.kind==='text';
+ $('heartInitialTools').hidden=!hasInitial(d)||!showTools;
+ if(hasInitial(d)){
+  $('heartInitials').value=d.initials;
+  $('heartInitialSize').value=d.initialSize;
+  $('heartSizeValue').textContent=d.initialSize+'%';
+ }
  $('editTools').style.opacity=selected?'1':'.5';
  for(const name of ['designWidth','designHeight','removeSelected','lockRatio','duplicateSelected','bringFront','sendBack'])$(name).disabled=!selected;
  $('designWidth').value=selected?Number(d.w.toFixed(1)):'';
@@ -395,6 +436,21 @@ function renderEditTools(){
   $('selectedFontScaleValue').textContent=percent+'%';
  }
  $('clearDesigns').disabled=designs.length===0;
+}
+for(const id of ['heartInitials','heartInitialSize']){
+ const field=$(id);
+ field.addEventListener('focus',()=>{if(hasInitial(current()))snapshot();});
+ field.addEventListener('input',()=>{
+  const d=current();if(!hasInitial(d))return;
+  if(id==='heartInitials'){
+   field.value=field.value.replace(/[^a-z]/gi,'').slice(0,2);
+   d.initials=field.value;
+  }else{
+   d.initialSize=Number(field.value);
+   $('heartSizeValue').textContent=d.initialSize+'%';
+  }
+  scheduleInk();window.TEKO_DRAFT?.changed();
+ });
 }
 function price(){return Math.round(store.price*(1-store.discount/100))}
 function renderPrice(){$('unitPrice').textContent=price().toLocaleString('ar-EG')+' ج.م';$('originalPrice').textContent=store.discount>0?`بدلًا من ${store.price} جنيه · خصم ${store.discount}%`:'';$('adminPrice').value=store.price;$('adminDiscount').value=store.discount;renderSummary()}
@@ -652,6 +708,7 @@ async function makePreview(targetView=view,format='image/png',quality=0.92){
  const im=await loadRealPhoto(color[0],targetView,'high');
  if(!im)throw new Error('صورة اللون لم تُحمّل بعد');
  for(const d of designs.filter(x=>x.view===targetView&&x.kind==='image')){
+  if(hasInitial(d))await loadInitialFont();
   if(!inkAsset(d.src))inkCache.set(d.src,{image:await loadAsset(d.src),loaded:true});
  }
  const photo=document.createElement('canvas');photo.width=1122;photo.height=1402;
@@ -680,6 +737,13 @@ async function collectOriginalArtworks(){
  for(let i=0;i<designs.length;i++){
   const d=designs[i];
   if(d.kind==='image'&&d.src){
+   if(hasInitial(d)){
+    await loadInitialFont();
+    const art=heartArt(d,inkAsset(d.src)||await loadAsset(d.src));
+    const blob=await new Promise((resolve,reject)=>art.toBlob(b=>b?resolve(b):reject(Error('تعذر تجهيز ملف القلب')),'image/png'));
+    originals.push({name:originalFilename('heart-'+(d.initials||'blank'),'image/png',i+1),blob});
+    continue;
+   }
    if(seen.has(d.src))continue;
    seen.add(d.src);
    let response,blob;
@@ -738,6 +802,7 @@ function orderObject(code){
   item:{name:'Oversize Hoodie',color:color[0],size,quantity,unitPrice:price(),basePrice:store.price,discountPercent:store.discount,totalBeforeShipping:quantity*price()},
   print:{maxWidthCm:PRINT_LIMITS.width,maxHeightCm:PRINT_LIMITS.height,warning:'Preview measurements and printable areas are approximate and must be confirmed for production.'},
   designs:designs.map((d,index)=>({
+   ...(hasInitial(d)?{initials:d.initials,initialSize:d.initialSize,font:"Magneto Bold"}:{}),
    number:index+1,view:d.view,viewArabic:VIEW_NAMES[d.view],kind:d.kind,
    name:d.sourceName||null,text:d.kind==='text'?d.text:null,font:d.kind==='text'?d.font:null,
    fontWeight:d.kind==='text'?(d.fontWeight||900):null,

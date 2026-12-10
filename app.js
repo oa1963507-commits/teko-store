@@ -246,15 +246,16 @@ function loadInitialFont(src=heartAsset){
  return heartFonts.get(src).promise;
 }
 function heartDetails(d){
- if(window.TEKO_ONLY.active(d))return {template:d.template,caption:d.caption??window.TEKO_ONLY.defaultCaption(d),customPhoto:!!d.onlyPhoto,freeCrop:!!d.freeCrop,zoom:d.zoom||1,panX:d.panX??50,panY:d.panY??50};
+ const inks=Object.fromEntries(inkFields.filter(k=>d[k]).map(k=>[k,d[k]]));
+ if(window.TEKO_ONLY.active(d))return {...inks,template:d.template,caption:d.caption??window.TEKO_ONLY.defaultCaption(d),customPhoto:!!d.onlyPhoto,freeCrop:!!d.freeCrop,zoom:d.zoom||1,panX:d.panX??50,panY:d.panY??50};
  if(!hasInitial(d))return {};
- const data={initials:d.initials,initialSize:d.initialSize,font:'Magneto Bold'};
+ const data={...inks,initials:d.initials,initialSize:d.initialSize,font:'Magneto Bold'};
  if(d.src===dateHeartAsset)Object.assign(data,{font:'Arial Bold',separator:d.separator,date:d.hideDate?'':d.heartDate});
  return data;
 }
-function drawFittedText(ctx,text,x,y,width,height,size){
+function drawFittedText(ctx,text,x,y,width,height,size,ink){
  if(!text)return;
- ctx.save();ctx.font='160px TekoArial';ctx.fillStyle='#fff';
+ ctx.save();ctx.font='160px TekoArial';ctx.fillStyle=ink||'#fff';
  const m=ctx.measureText(text);
  const scale=Math.min(width/Math.max(1,m.actualBoundingBoxLeft+m.actualBoundingBoxRight),height/Math.max(1,m.actualBoundingBoxAscent+m.actualBoundingBoxDescent))*size;
  ctx.translate(x,y);ctx.scale(scale,scale);
@@ -262,8 +263,8 @@ function drawFittedText(ctx,text,x,y,width,height,size){
  ctx.restore();
 }
 // Use the full opening between the two vessels for paired initials.
-function drawHeartPair(ctx,letters,separator,size){
- ctx.save();ctx.font='160px TekoArial';ctx.fillStyle='#fff';
+function drawHeartPair(ctx,letters,separator,size,ink){
+ ctx.save();ctx.font='160px TekoArial';ctx.fillStyle=ink||'#fff';
  const glyphs=[letters[0],separator,letters[1]].map((ch,i)=>{
   const m=ctx.measureText(ch),factor=i===1 ? .62 : 1;
   return {ch,m,factor,w:(m.actualBoundingBoxLeft+m.actualBoundingBoxRight)*factor,
@@ -281,27 +282,35 @@ function drawHeartPair(ctx,letters,separator,size){
  ctx.restore();
 }
 const initialArtCache=new WeakMap();
+const inkFields=['checkFill','heartInk','captionInk','headingInk','letterInk','dateInk'];
 function heartArt(d,image){
  if(heartFonts.get(d.src)?.font.status!=='loaded'){loadInitialFont(d.src).catch(()=>notify('تعذر تحميل خط الحروف'));return image;}
  const cached=initialArtCache.get(d);
- if(cached&&cached.text===d.initials&&cached.size===d.initialSize&&cached.separator===d.separator&&cached.date===d.heartDate&&cached.hidden===d.hideDate)return cached.art;
+ const colors=[d.heartInk,d.letterInk,d.dateInk].join();
+ if(cached&&cached.colors===colors&&cached.text===d.initials&&cached.size===d.initialSize&&cached.separator===d.separator&&cached.date===d.heartDate&&cached.hidden===d.hideDate)return cached.art;
  const art=document.createElement('canvas');art.width=image.naturalWidth;art.height=image.naturalHeight;
  const p=art.getContext('2d');p.drawImage(image,0,0);
+ window.TEKO_ONLY.tint(p,d.heartInk,0,0,art.width,d.src===dateHeartAsset?800:art.height);
  if(d.src===dateHeartAsset){
+  // Restore the separate, embedded default letter before applying its own ink.
+  p.clearRect(380,384,123,114);p.drawImage(image,380,384,123,114,380,384,123,114);
+  const separateLetter=d.initials!=='A'||d.initialSize!==100;
   if(d.initials!=='A'||d.initialSize!==100){
    p.clearRect(380,384,123,114);
    const letters=Array.from(d.initials);
-   if(letters.length===2)drawHeartPair(p,letters,d.separator,d.initialSize/100);
-   else drawFittedText(p,d.initials,441.5,441,123,114,d.initialSize/100);
+   if(letters.length===2)drawHeartPair(p,letters,d.separator,d.initialSize/100,d.letterInk);
+   else drawFittedText(p,d.initials,441.5,441,123,114,d.initialSize/100,d.letterInk);
   }
+  if(d.letterInk&&!separateLetter)window.TEKO_ONLY.tint(p,d.letterInk,380,384,123,114);
   if(d.hideDate||d.heartDate!==defaultHeartDate){
    p.clearRect(0,800,art.width,art.height-800);
    if(!d.hideDate)drawFittedText(p,d.heartDate,279,852,art.width*.91,65,1);
   }
-  initialArtCache.set(d,{text:d.initials,size:d.initialSize,separator:d.separator,date:d.heartDate,hidden:d.hideDate,art});
+  window.TEKO_ONLY.tint(p,d.dateInk,0,800,art.width,art.height-800);
+  initialArtCache.set(d,{colors,text:d.initials,size:d.initialSize,separator:d.separator,date:d.heartDate,hidden:d.hideDate,art});
   return art;
  }
- p.font='180px TekoMagneto';p.fillStyle='#fff';
+ p.font='180px TekoMagneto';p.fillStyle=d.letterInk||'#fff';
  const m=p.measureText(d.initials);
  // Match the lettering box measured on the supplied 680 x 772 reference.
  const w=m.actualBoundingBoxLeft+m.actualBoundingBoxRight;
@@ -312,7 +321,7 @@ function heartArt(d,image){
  const scale=Math.min(1,277/Math.max(1,w*sx),146/Math.max(1,h*sy))*d.initialSize/100;
  p.translate(313.5,370);p.scale(sx*scale,sy*scale);
  p.fillText(d.initials,(m.actualBoundingBoxLeft-m.actualBoundingBoxRight)/2,(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2);
- initialArtCache.set(d,{text:d.initials,size:d.initialSize,art});return art;
+ initialArtCache.set(d,{colors,text:d.initials,size:d.initialSize,art});return art;
 }
 function drawInk(target,photo,targetView,quality){
  for(const d of designs.filter(item=>item.view===targetView)){
@@ -501,9 +510,25 @@ $('additionalPrintZonesBtn')?.addEventListener('click',()=>{
  $('additionalPrintZonesBtn').textContent=showAdditionalZoneGuides?'إخفاء المناطق الجديدة':'إظهار المناطق الجديدة';
  renderZones();
 });
+function syncInkControls(d){
+ const check=d?.template==='check-eyes-photo',only=d?.template==='only-you-photo',heart=hasInitial(d);
+ $('templateInks').hidden=!showTools||!(check||only||heart);
+ const visible={checkFill:check,heartInk:check||heart,letterInk:heart,dateInk:heart&&d.src===dateHeartAsset,captionInk:check||only,headingInk:only};
+ for(const key of inkFields){
+  const el=$(key);el.parentElement.hidden=!visible[key];
+  if(visible[key])el.value=d[key]||(key==='heartInk'&&check?'#e94128':'#ffffff');
+ }
+}
+for(const key of inkFields){
+ const field=$(key);let session=null;
+ field.addEventListener('input',()=>{const d=current();if(!d)return;if(d!==session){snapshot();session=d;}
+  d[key]=field.value;renderDesigns();
+ });
+ for(const event of ['change','blur'])field.addEventListener(event,()=>{session=null;});
+}
 function renderEditTools(){
  const d=current(),selected=!!d,textSelected=!!d&&d.kind==='text';
- window.TEKO_ONLY.sync(d,showTools);
+ syncInkControls(d);window.TEKO_ONLY.sync(d,showTools);
  const dated=hasInitial(d)&&d.src===dateHeartAsset;
  $('dateHeartTools').hidden=!dated;
  if(dated){

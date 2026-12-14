@@ -3,11 +3,16 @@ const TekoQuote=(()=>{
  const boxes=[];
  function quote(sum){return TekoCoupons.calculate(sum,active)}
  function data(sum){
-  if(!active)return {};
+  if(!active||sum<active.minimum)return {};
   return {coupon:{...active,...quote(sum)}};
  }
- function line(sum){return active?'كود الخصم '+active.code+' ('+active.percent+'%) • وفّرت '+quote(sum).savings+' ج.م':'نظام الأسعار العادي'}
- function valid(){
+ function line(sum){
+  if(!active)return '';
+  if(sum<active.minimum)return 'الحد الأدنى للكود '+active.minimum+' ج.م. زوّد الكمية أو شيل الكود';
+  return 'كود الخصم '+active.code+' • وفّرت '+quote(sum).savings+' ج.م';
+ }
+ function valid(sum){
+  if(active&&sum<active.minimum){notify(line(sum));return false}
   if(waiting){notify('استنى التحقق من الكود');return false}
   if(active&&((active.until&&Date.parse(active.until)<=Date.now())||store.discount>0)){
    active=null;refresh('الكود لم يعد متاحًا. راجع الإجمالي قبل التأكيد.');notify('راجع السعر بعد إلغاء الخصم');return false;
@@ -40,11 +45,23 @@ const TekoQuote=(()=>{
    waiting=true;btn.disabled=true;input.disabled=true;
    try{
     active=await TekoCoupons.lookup(input.value);
-    if(active)refresh('تم تطبيق خصم '+active.percent+'٪ على المنتجات قبل الشحن');
+    if(active){
+     const sum=box.closest('#cartPage')||window.TEKO_CART?.isCheckoutActive()?window.TEKO_CART.subtotal():Math.max(1,parseInt($('quantity').value)||1)*price();
+     if(sum<active.minimum){msg.textContent='الحد الأدنى للكود '+active.minimum+' ج.م';active=null;return}
+     refresh('الكود '+active.code+' • الخصم قبل الشحن');
+    }
     else msg.textContent='الكود غير صحيح أو انتهت صلاحيته';
    }catch{msg.textContent='تعذّر التحقق من الكود. حاول تاني'}
    finally{waiting=false;btn.disabled=false;input.disabled=false}
   };
  }
- return {quote,data,line,valid,mount,get applied(){return !!active}};
+ async function recheck(order){
+  const p=order?.coupon;if(!p)return;
+  const rule=await TekoCoupons.lookup(p.code);
+  if(!rule||rule.amount!==p.amount||rule.kind!==p.kind||p.subtotal<rule.minimum||p.total!==TekoCoupons.calculate(p.subtotal,rule).total){
+   active=null;refresh('الكود لم يعد متاحًا. راجع الإجمالي قبل التأكيد.');
+   throw Error('الكود متوقف أو انتهت صلاحيته أو نفد عدد الاستخدامات. راجع الإجمالي.');
+  }
+ }
+ return {quote,data,line,valid,mount,recheck,get applied(){return !!active}};
 })();

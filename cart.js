@@ -292,7 +292,7 @@ async function submit(){
   cloudCancelRequested=true;if(activeCloudXHR)activeCloudXHR.abort();
   cloudMessage("جاري إلغاء رفع طلب السلة...");return;
  }
- if(!TekoQuote.valid())return;
+ if(!TekoQuote.valid(subtotal()))return;
  if(!items.length){notify("السلة فارغة");return}
  if(!$("customerName").value.trim()){notify("اكتب اسمك لإتمام الطلب");$("customerName").focus();return}
  if(!/^01\d{9}$/.test($("customerPhone").value.trim())){
@@ -313,6 +313,7 @@ async function submit(){
  try{
   code="TK-"+Date.now().toString().slice(-10);
   const order=payload(code);
+  await TekoQuote.recheck(order);
   zip=await bundleCart(code,order);cloudPreparedZip=zip;
   assertCloudNotCancelled();
   let link="";
@@ -337,7 +338,7 @@ async function submit(){
   button.textContent="تجهيز طلب السلة وإرساله على واتساب";
  }
 }
-window.TEKO_CART={refreshQuote:renderCart,isCheckoutActive:()=>buyingCart,submit,updateCheckoutSummary};
+window.TEKO_CART={subtotal,refreshQuote:renderCart,isCheckoutActive:()=>buyingCart,submit,updateCheckoutSummary};
 window.addEventListener("hashchange",route);
 document.querySelectorAll("[data-start-fresh]").forEach(button=>button.addEventListener("click",e=>{
  e.preventDefault();fresh();

@@ -65,8 +65,8 @@ test("Dark TEKO branding loads as a separate presentation-only stylesheet",()=>{
  assert.match(theme,/#customersBody td:nth-child\(1\)::before/);
  assert.match(theme,/\.storage-files/);
 });
-test("Five interactive navigation areas connect to existing owner functionality",()=>{
- const ids=["ownerNavOverview","ownerNavOrders","ownerNavCustomers","ownerNavStorage","ownerNavAlerts"];
+test("Six interactive navigation areas connect to existing owner functionality",()=>{
+ const ids=["ownerNavOverview","ownerNavOrders","ownerNavCustomers","ownerNavStorage","ownerNavCoupons","ownerNavAlerts"];
  for(const id of ids){
   assert.equal(owner.split('id="'+id+'"').length-1,1);
   assert.ok(script.includes(id));
@@ -83,7 +83,7 @@ test("PWA installation has native and manual guidance and registers network-only
   "ownerInstallClose","ownerInstallDone","ownerInstallSteps"]){
   assert.ok(owner.includes('id="'+id+'"'),id);
  }
- assert.ok(owner.includes('src="owner-pwa.js?v=51"'));
+ assert.ok(owner.includes('src="owner-pwa.js?v=73"'));
  for(const event of ["beforeinstallprompt","appinstalled","keydown","teko-owner-signin","teko-owner-signout"])
   assert.ok(script.includes(event));
  assert.match(script,/await prompt\.prompt\(\)/);

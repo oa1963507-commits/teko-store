@@ -1490,7 +1490,7 @@ $('whatsappBtn').addEventListener('click',async()=>{
   if(activeCloudXHR)activeCloudXHR.abort();
   return;
  }
- if(!TekoQuote.valid()||!validateOrder()||packageBusy)return;
+ if(!TekoQuote.valid(Math.max(1,parseInt($('quantity').value)||1)*price())||!validateOrder()||packageBusy)return;
  const code=orderCode();
  if(!CLOUD_ACTIVE){
   await prepareTemporaryCheckout(code);
@@ -1517,6 +1517,7 @@ $('whatsappBtn').addEventListener('click',async()=>{
  const button=$('whatsappBtn'),oldLabel=button.textContent;
  button.disabled=false;button.textContent='إلغاء رفع الطلب';
  try{
+  if(TekoQuote.applied)await TekoQuote.recheck(orderObject(code));
   const link=await uploadZipForOrder(code);
   recordOrder(code);
   if(ORDER_DB_TEST){

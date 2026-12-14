@@ -15,7 +15,7 @@
   overview:"ownerNavOverview",
   orders:"ownerNavOrders",
   customers:"ownerNavCustomers",
-  storage:"ownerNavStorage",
+  coupons:"ownerNavCoupons",storage:"ownerNavStorage",
   alerts:"ownerNavAlerts"
  };
  let installPrompt=null;
@@ -143,6 +143,7 @@
   ownerNavCustomers:()=>{
    click("tabCustomers");active("customers");jump("customersPanel");
   },
+  ownerNavCoupons:()=>{click("tabCoupons");active("coupons");jump("couponsPanel")},
   ownerNavStorage:()=>{
    if($("tabStorage")?.hidden)return;
    click("tabStorage");active("storage");jump("storagePanel");
@@ -156,7 +157,7 @@
  for(const [id,fn] of Object.entries(actions)){
   $(id)?.addEventListener("click",fn);
  }
- for(const [tab,section] of [["tabOrders","orders"],["tabCustomers","customers"],["tabStorage","storage"]]){
+ for(const [tab,section] of [["tabOrders","orders"],["tabCustomers","customers"],["tabStorage","storage"],["tabCoupons","coupons"]]){
   $(tab)?.addEventListener("click",()=>active(section));
  }
  $("ownerNotificationToggle")?.addEventListener("click",()=>{

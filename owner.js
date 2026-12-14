@@ -306,6 +306,8 @@ async function refreshDashboard(){
 function showSection(section){
  if(!reportsEnabled)return;
  state.section=section;
+ $("couponsPanel").hidden=section!=="coupons";
+ $("tabCoupons").setAttribute("aria-selected",String(section==="coupons"));
  $("ordersPanel").hidden=section!=="orders";
  $("customersPanel").hidden=section!=="customers";
  $("storagePanel").hidden=section!=="storage";
@@ -565,6 +567,7 @@ $("nextPage").addEventListener("click",()=>{if((state.page+1)*25<state.total){st
 $("closeDetail").addEventListener("click",()=>{$("detailPanel").hidden=true;});
 $("reportPeriod").addEventListener("change",refreshDashboard);
 $("refreshReports").addEventListener("click",refreshDashboard);
+$("tabCoupons").addEventListener("click",()=>showSection("coupons"));
 $("tabOrders").addEventListener("click",()=>showSection("orders"));
 $("tabCustomers").addEventListener("click",()=>showSection("customers"));
 $("tabStorage").addEventListener("click",()=>{if(storageEnabled)showSection("storage");});

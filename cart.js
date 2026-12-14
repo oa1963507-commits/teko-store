@@ -5,9 +5,10 @@ const $=id=>document.getElementById(id);
 const DB="teko-store-cart",TABLE="cart",KEY="saved",MAX_LINES=6,MAX_PRINTS=32;
 let items=[],editingId=null,buyingCart=false,ready=false,busy=false;
 let thumbnails=[];
-const money=n=>Number(n||0).toLocaleString("ar-EG",{maximumFractionDigits:0})+" ج.م";
+const money=n=>Number(n||0).toLocaleString("ar-EG",{maximumFractionDigits:2})+" ج.م";
 const count=()=>items.reduce((n,item)=>n+item.quantity,0);
-const amount=()=>items.reduce((n,item)=>n+item.quantity*item.unitPrice,0);
+const amount=()=>TekoQuote.quote(subtotal()).total;
+const subtotal=()=>items.reduce((n,item)=>n+item.quantity*item.unitPrice,0);
 function database(){
  return new Promise((resolve,reject)=>{
   if(!window.indexedDB){reject(Error("المتصفح لا يدعم الحفظ المحلي"));return}
@@ -62,6 +63,8 @@ function renderCart(){
  $("cartLinesCount").textContent=String(items.length);
  $("cartTotalPieces").textContent=count().toLocaleString("ar-EG");
  $("cartTotalPrice").textContent=money(amount());
+ const promo=$("cartPage").querySelector(".promo-box");
+ if(promo){promo.hidden=!items.length;if(TekoQuote.applied)promo.querySelector("output").textContent=TekoQuote.line(subtotal())}
  $("cartProceedBtn").disabled=!ready||!items.length;
  $("cartSavedNote").textContent=ready?
   "السلة محفوظة على نفس المتصفح والجهاز، ومش بتستهلك مساحة Supabase.":"جاري تحميل السلة المحلية...";
@@ -192,12 +195,12 @@ function designInfo(d){
 function payload(code){
  const qty=count(),total=amount();
  const data={
-  code,created:new Date().toISOString(),
+  code,created:new Date().toISOString(),...TekoQuote.data(subtotal()),
   customer:{name:$("customerName").value.trim(),phone:$("customerPhone").value.trim(),
    address:$("address").value.trim(),notes:$("notes").value.trim()},
   item:{name:"Oversize Hoodie Cart",color:items.length===1?items[0].color:"متنوع",
    size:items.length===1?items[0].size:"متعدد",quantity:qty,
-   unitPrice:Math.round(total/qty),totalBeforeShipping:total},
+   unitPrice:Math.round(subtotal()/qty),totalBeforeShipping:total},
   designs:items.flatMap((item,i)=>item.designs.map(d=>({...designInfo(d),itemIndex:i+1}))),
   items:items.map((item,i)=>({number:i+1,color:item.color,size:item.size,quantity:item.quantity,
    unitPrice:item.unitPrice,total:item.unitPrice*item.quantity,designs:item.designs.map(designInfo)})),
@@ -232,7 +235,7 @@ async function bundleCart(code,data){
  }
  files.push({name:"order/details.json",blob:new Blob([JSON.stringify(data,null,2)],{type:"application/json"})});
  const instructions="TEKO STORE | رقم الطلب: "+code+"\nعدد التخصيصات: "+items.length+
-  "\nإجمالي القطع: "+data.item.quantity+"\nالإجمالي قبل الشحن: "+data.item.totalBeforeShipping+
+  (data.coupon?"\n"+TekoQuote.line(data.coupon.subtotal):"")+"\nإجمالي القطع: "+data.item.quantity+"\nالإجمالي قبل الشحن: "+data.item.totalBeforeShipping+
   " جنيه\nالمجلدات داخل hoodies تحتوي صور الموكاب وملفات الطباعة الأصلية لكل هودي.\n";
  files.push({name:"order/README-ar.txt",blob:new Blob([instructions],{type:"text/plain;charset=utf-8"})});
  cloudMessage("جاري تجميع ملفات السلة في ZIP...");
@@ -247,6 +250,7 @@ function message(code,url){
   "الاسم: "+$("customerName").value.trim(),"الهاتف: "+$("customerPhone").value.trim(),
   "المنتجات:",...list,
   "إجمالي القطع: "+count(),
+  ...(TekoQuote.applied?[TekoQuote.line(subtotal())]:[]),
   "الإجمالي المبدئي قبل الشحن: "+money(amount()),
   "عنوان الاستلام: "+($("address").value.trim()||"غير محدد"),
   "ملاحظات: "+($("notes").value.trim()||"لا يوجد"),
@@ -260,6 +264,7 @@ function updateCheckoutSummary(){
  $("summary").innerHTML='<div><span>نوع الطلب</span><b>سلة متعددة</b></div>'+
   '<div><span>التخصيصات</span><b>'+items.length+'</b></div>'+
   '<div><span>عدد القطع</span><b>'+count()+'</b></div>'+
+  (TekoQuote.applied?'<div>'+TekoQuote.line(subtotal())+'</div>':'')+
   '<div><span>الإجمالي قبل الشحن</span><b style="color:#f84a61;font-size:18px">'+money(amount())+'</b></div>';
  $("checkoutPriceLabel").textContent="إجمالي السلة";
  $("unitPrice").textContent=money(amount());
@@ -287,6 +292,7 @@ async function submit(){
   cloudCancelRequested=true;if(activeCloudXHR)activeCloudXHR.abort();
   cloudMessage("جاري إلغاء رفع طلب السلة...");return;
  }
+ if(!TekoQuote.valid())return;
  if(!items.length){notify("السلة فارغة");return}
  if(!$("customerName").value.trim()){notify("اكتب اسمك لإتمام الطلب");$("customerName").focus();return}
  if(!/^01\d{9}$/.test($("customerPhone").value.trim())){
@@ -331,7 +337,7 @@ async function submit(){
   button.textContent="تجهيز طلب السلة وإرساله على واتساب";
  }
 }
-window.TEKO_CART={isCheckoutActive:()=>buyingCart,submit,updateCheckoutSummary};
+window.TEKO_CART={refreshQuote:renderCart,isCheckoutActive:()=>buyingCart,submit,updateCheckoutSummary};
 window.addEventListener("hashchange",route);
 document.querySelectorAll("[data-start-fresh]").forEach(button=>button.addEventListener("click",e=>{
  e.preventDefault();fresh();

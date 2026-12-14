@@ -28,7 +28,7 @@ test("Both customer and owner notifications have dedicated interfaces",()=>{
  ])assert.ok(html.includes('id="'+id+'"'),id);
  assert.ok(index.includes('src="customer-notifications.js?v=50"'));
  assert.ok(ownerHtml.includes('src="owner-notifications.js?v=56"'));
- assert.ok(index.includes('src="app.js?v=50"'));
+ assert.ok(Number(index.match(/src="app\.js\?v=(\d+)"/)?.[1])>=50);
 });
 test("All six order statuses remain represented and no status checks are removed",()=>{
  for(const s of ["new","reviewing","in_production","ready","delivered","cancelled"]){

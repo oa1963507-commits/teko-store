@@ -1,0 +1,89 @@
+#winterPage .home-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+#winterPage .home-product-art{height:auto;aspect-ratio:4/5}
+.variant-open{border:none;background:none;width:100%;height:100%;display:grid;place-items:center;padding:0;cursor:pointer}
+.variant-open span{position:absolute;bottom:6%;z-index:2;border-radius:24px;padding:4px 12px;background:#100d14db;color:white;font:700 12px Cairo,Tahoma,sans-serif}
+#winterPage .home-product-footer{padding:13px;gap:5px}
+#winterPage strong i{display:inline-block;width:14px;height:14px;margin-left:7px;border-radius:50%;border:1px solid #ffffff60}
+#winterPage .home-product-footer small{font-size:14px;color:#f6c4cb;font-weight:bold}
+#variant{color:white;background:#161418;width:min(800px,96vw);max-height:92dvh;border:1px solid #49383f;padding:0 16px 18px;border-radius:20px;overscroll-behavior:contain}
+#variant::backdrop{background:#020206ce}
+body:has(#variant[open]){overflow:hidden}
+.vtop,.vline,.vrow,#vColors,.promo-line,.studioShortcuts{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.vtop{position:sticky;top:0;background:#161418;padding:9px 0;z-index:1}
+.vbody{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+#variantPic{display:block;width:100%;height:min(50dvh,415px);object-fit:contain;background:#100e12;border-radius:14px}
+#variant button,.studioShortcuts button,.studioBack,.promo-line button{font:700 13px Cairo,Tahoma,sans-serif;border:1px solid #49383f;border-radius:10px;background:#29252b;color:white;cursor:pointer;min-height:39px;padding:4px 10px}
+#variant [data-close]{font:24px Arial;width:40px}
+#variant button[aria-pressed=true],#variant #wear,.promo-line button{background:#d91536;border-color:#ff4b69}
+#variant #wear{width:100%;margin-top:12px;font-size:16px}
+.vrow,.vline{margin:10px 0}
+.vrow button,.studioShortcuts button{flex:1;padding:4px 1px!important;white-space:nowrap}
+#vPrice{color:#ff8294}
+#variant [data-choice]{background:var(--sw);border:2px solid #ffffff38;min-height:0;width:11%;aspect-ratio:1;padding:0;border-radius:50%}
+#variant [data-choice][aria-pressed=true]{outline:2px solid #ff4862;outline-offset:2px}
+#variant table{border-collapse:collapse;width:100%;text-align:center;font-size:14px}
+#variant tr{border-bottom:1px solid #383139;cursor:pointer}
+#variant tr.chosen{background:#501324}
+#variant th{font-size:12px;color:#d9c9ce}
+#variant td button{width:100%;border:none;background:none}
+.studioShortcuts,.studioBack{display:none}
+#printAdvanced summary{cursor:pointer;font-size:13px;padding:10px;color:#ffbcc8}
+#printAdvanced,#designs,#templateInks,#selectedTextTools,#onlyTools,#heartInitialTools,.stagepanel{scroll-margin-top:82px}
+.promo-box{margin:14px 0;padding:10px;border:1px solid #49383f;border-radius:12px;background:#18151b}
+.promo-box summary{cursor:pointer;font-size:14px;font-weight:bold;color:#fff}
+.promo-line{margin-top:8px}
+.promo-line input{min-width:0;width:100%;font-size:16px;color:white;background:#100e12;padding:10px;border:1px solid #665760;border-radius:9px}
+.promo-box output{display:block;font-size:13px;color:#ffafbf;overflow-wrap:anywhere}
+@media(max-width:950px){
+ #winterPage .home-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #winterPage .home-product-footer{flex-direction:column;align-items:stretch;text-align:center;padding:10px}
+ #winterPage .home-product-footer>div{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px}
+ #winterPage .home-product-footer strong,#winterPage .home-product-footer small{font-size:13px}
+ #winterPage .home-product-footer a{text-align:center;font-size:14px}
+}
+@media(max-width:850px){
+ .studioShortcuts{display:flex;margin:8px 0}
+ .studioShortcuts button{font-size:12px;min-height:43px}
+ .studioBack{display:block;width:100%;margin-top:12px}
+ #editor .photo{width:min(100%,46dvh);margin:auto}
+ #editor .stagehead strong,#editor #clearDesigns,#editor #removeSelected,#editor [data-quick=clear],#editor [data-quick=delete]{display:none}
+ #editor .stageactions{display:flex;flex-wrap:wrap;gap:5px}
+ #editor .stageactions button{flex:1;padding:5px 2px;font-size:11px}
+ #editor .stagehead{padding:0 0 6px}
+ #editor .stagewrap{padding:0}
+ #editor .viewbar{margin:8px 0}
+ #editor .viewbtn{min-height:40px}
+ #editor .toolactions{grid-template-columns:repeat(3,1fr)}
+ #editor .quick-design-dock{direction:ltr}
+ #editor .design-adjust{right:auto}
+ #editor .design-sliders input{min-width:0}
+}
+@media(max-width:680px){
+ .vbody{display:block}
+ #variantPic{height:29dvh}
+ #variant .vrow button{font-size:11px}
+ #variant #wear{position:sticky;bottom:0}
+}
+@media(max-width:360px){.studioShortcuts button{font-size:10px}}
+@media(max-width:850px){
+ #studioView .store-section-title{padding:5px 14px;margin:0 auto;align-items:center;gap:3px}
+ #studioView .store-section-title h1{font-size:17px}
+ #studioView .store-section-title p,#studioView .tekomini,#editor .stagehead .step{display:none}
+ #studioView .store-section-title .teko-cta{min-height:36px;padding:5px 14px}
+ #editor .stageactions #draftStatus{flex:0 0 100%;font-size:10px;line-height:1.3}
+ #editor .photo{width:min(100%,max(225px,calc(80dvh - 316px)))}
+ #editor .stagepanel{scroll-margin-top:65px}
+}
+@media(max-width:680px){
+ #variant #wear{position:static}
+ #variantPic{height:24dvh}
+ #variant .vline,#variant .vrow{margin:6px 0}
+ #variant .vline{font-size:14px}
+ #variant td button{min-height:34px;padding:0}
+}
+@media(max-height:670px) and (max-width:850px){
+ #studioView .store-section-title{padding:1px 14px}
+ #studioView .store-section-title .teko-cta{min-height:30px;font-size:11px}
+ #editor .stageactions #draftStatus{position:absolute;width:1px;height:1px;overflow:hidden}
+ #editor .photo{width:min(100%,max(220px,calc(80dvh - 286px)))}
+}

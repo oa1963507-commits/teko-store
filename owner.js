@@ -215,6 +215,7 @@ async function openDetail(id){
    ["الكمية",o.quantity],["السعر المبدئي",o.total_quote_egp+" ج.م"],
    ["الحالة",statusLabels[o.status]||o.status]
   ];
+  if(details.coupon)facts.push(["خصم العميل",await TekoCoupons.describe(o).catch(()=>"راجع الكود يدويًا")]);
   for(const [k,v] of facts)addFact(grid,k,v);
   // V33: a cart checkout stores several customizations in one verified ZIP/order.
   // Show each cart line separately without exposing source data URLs in the UI.

@@ -646,7 +646,7 @@ $('toggleHeartDate').addEventListener('click',()=>{
 });
 function price(){return Math.round(store.price*(1-store.discount/100))}
 function renderPrice(){$('unitPrice').textContent=price().toLocaleString('ar-EG')+' ج.م';$('originalPrice').textContent=store.discount>0?`بدلًا من ${store.price} جنيه · خصم ${store.discount}%`:'';$('adminPrice').value=store.price;$('adminDiscount').value=store.discount;renderSummary()}
-function renderSummary(){const qty=Math.max(1,parseInt($('quantity').value)||1),amount=qty*price();$('summary').innerHTML=`<div><span>المنتج</span><b>هودي Oversize</b></div><div><span>اللون</span><b>${color[0]}</b></div><div><span>مقاس الهودي</span><b>${size}</b></div><div><span>الكمية</span><b>${qty}</b></div><div><span>عناصر الطباعة</span><b>${designs.length}</b></div><hr style="border:0;border-top:1px solid #e5e5e8"><div><span>الإجمالي قبل الشحن</span><b style="color:#d8172a;font-size:16px">${amount.toLocaleString('ar-EG')} ج.م</b></div>`;window.TEKO_CART?.updateCheckoutSummary?.()}
+function renderSummary(){const qty=Math.max(1,parseInt($('quantity').value)||1),amount=TekoQuote.quote(qty*price()).total;$('summary').innerHTML=`<div><span>المنتج</span><b>هودي Oversize</b></div><div><span>اللون</span><b>${color[0]}</b></div><div><span>مقاس الهودي</span><b>${size}</b></div><div><span>الكمية</span><b>${qty}</b></div><div><span>عناصر الطباعة</span><b>${designs.length}</b></div>${TekoQuote.applied?'<div>'+TekoQuote.line(qty*price())+'</div>':''}<hr style="border:0;border-top:1px solid #e5e5e8"><div><span>الإجمالي قبل الشحن</span><b style="color:#d8172a;font-size:16px">${amount.toLocaleString('ar-EG')} ج.م</b></div>`;window.TEKO_CART?.updateCheckoutSummary?.()}
 function renderAll(){renderColors();renderSizes();renderDesigns();renderSummary();}
 function selectView(v){view=v;selectedId=null;document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===view));drawBackground();prefetchSelectedColor(color[0],v);renderDesigns()}
 function clampPrintSize(d,w,h){
@@ -1047,7 +1047,8 @@ function orderObject(code){
  return {
   code,created:new Date().toISOString(),
   customer:{name:$('customerName').value.trim(),phone:$('customerPhone').value.trim(),address:$('address').value.trim(),notes:$('notes').value.trim()},
-  item:{name:'Oversize Hoodie',color:color[0],size,quantity,unitPrice:price(),basePrice:store.price,discountPercent:store.discount,totalBeforeShipping:quantity*price()},
+  item:{name:'Oversize Hoodie',color:color[0],size,quantity,unitPrice:price(),basePrice:store.price,discountPercent:store.discount,totalBeforeShipping:TekoQuote.quote(quantity*price()).total},
+  ...TekoQuote.data(quantity*price()),
   print:{maxWidthCm:PRINT_LIMITS.width,maxHeightCm:PRINT_LIMITS.height,warning:'Preview measurements and printable areas are approximate and must be confirmed for production.'},
   designs:designs.map((d,index)=>({
    ...heartDetails(d),
@@ -1071,6 +1072,7 @@ function orderSheetText(code){
   'اللون: '+data.item.color,
   'مقاس الهودي: '+data.item.size,
   'الكمية: '+data.item.quantity,
+  ...(data.coupon?[TekoQuote.line(data.coupon.subtotal)]:[]),
   'سعر القطعة: '+data.item.unitPrice+' جنيه',
   'الإجمالي قبل الشحن: '+data.item.totalBeforeShipping+' جنيه',
   'ملاحظات العميل: '+(data.customer.notes||'لا يوجد'),
@@ -1159,7 +1161,7 @@ function closeReview(){
 function renderReviewFacts(){
  const facts=[
   ['اللون',color[0]],['مقاس الهودي',size],['الكمية',String(Math.max(1,parseInt($('quantity').value)||1))],
-  ['إجمالي الطلب قبل الشحن',(Math.max(1,parseInt($('quantity').value)||1)*price()).toLocaleString('ar-EG')+' ج.م']
+  ['إجمالي الطلب قبل الشحن',TekoQuote.quote(Math.max(1,parseInt($('quantity').value)||1)*price()).total.toLocaleString('ar-EG')+' ج.م']
  ];
  const factsWrap=$('reviewFacts');factsWrap.replaceChildren();
  for(const [title,value] of facts){
@@ -1220,14 +1222,14 @@ function orderMessage(code, downloadUrl=''){
   'المنتج: Oversize Hoodie\n'+
   'اللون: '+color[0]+'\nالمقاس: '+size+'\nالكمية: '+qty+'\n'+
   'سعر القطعة: '+price()+' جنيه'+(store.discount?' (خصم '+store.discount+'%)':'')+'\n'+
-  'الإجمالي قبل الشحن: '+qty*price()+' جنيه\n\n'+
+  (TekoQuote.applied?TekoQuote.line(qty*price())+'\n':'')+'الإجمالي قبل الشحن: '+TekoQuote.quote(qty*price()).total+' جنيه\n\n'+
   'تفاصيل الطباعة:\n'+artwork+'\n\n'+
   'العنوان: '+($('address').value.trim()||'لم يُحدد')+'\n'+
   'الملاحظات: '+($('notes').value.trim()||'لا يوجد')+attachment;
 }
 function validateOrder(){if(hasErrors()){notify('ممنوع تأكيد طلب داخل منطقة الطباعة المحظورة');return false}if(!$('customerName').value.trim()){notify('اكتب اسم العميل أولًا');$('customerName').focus();return false}if(!/^01\d{9}$/.test($('customerPhone').value.trim())){notify('اكتب رقم موبايل مصري صحيح (11 رقم)');$('customerPhone').focus();return false}return true}
 function recordOrder(code){
- const item={code,date:new Date().toISOString(),name:$('customerName').value.trim(),phone:$('customerPhone').value.trim(),qty:Math.max(1,+$('quantity').value||1),color:color[0],size,total:price()*Math.max(1,+$('quantity').value||1),views:[...new Set(designs.map(d=>d.view))]};
+ const item={code,date:new Date().toISOString(),name:$('customerName').value.trim(),phone:$('customerPhone').value.trim(),qty:Math.max(1,+$('quantity').value||1),color:color[0],size,total:TekoQuote.quote(price()*Math.max(1,+$('quantity').value||1)).total,views:[...new Set(designs.map(d=>d.view))]};
  const found=store.orders.findIndex(o=>o.code===code);
  if(found>=0)store.orders[found]=item;else store.orders.unshift(item);
  persist();renderOrders();
@@ -1488,7 +1490,7 @@ $('whatsappBtn').addEventListener('click',async()=>{
   if(activeCloudXHR)activeCloudXHR.abort();
   return;
  }
- if(!validateOrder()||packageBusy)return;
+ if(!TekoQuote.valid()||!validateOrder()||packageBusy)return;
  const code=orderCode();
  if(!CLOUD_ACTIVE){
   await prepareTemporaryCheckout(code);

@@ -241,7 +241,9 @@ Deno.serve(async req=>{
     // Always validate caller JWT against Auth service; never trust client-provided ids.
     const {data:identity,error:authError}=await admin.auth.getUser(token);
     if(authError||!identity?.user)return reply(origin,{error:"Session expired"},401);
-    if(identity.user.id.toLowerCase()!==expectedOwner.toLowerCase())
+    const superAdmin=identity.user.id.toLowerCase()===expectedOwner.toLowerCase();
+    const storeAdmin=identity.user.app_metadata?.teko_store_role==="admin" && !!identity.user.email_confirmed_at;
+    if(!superAdmin && !storeAdmin)
       return reply(origin,{error:"Owner access only"},403);
 
     const input=await req.json();

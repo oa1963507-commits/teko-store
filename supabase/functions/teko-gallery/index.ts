@@ -30,7 +30,9 @@ Deno.serve(async req=>{
   if(!token)return reply({error:"Sign in required"},401);
   const {data,error}=await admin.auth.getUser(token);
   if(error||!data.user)return reply({error:"Session expired"},401);
-  if(data.user.id!==Deno.env.get("TEKO_OWNER_UID"))return reply({error:"Owner only"},403);
+  const owner=Deno.env.get("TEKO_OWNER_UID");
+  const storeAdmin=data.user.app_metadata?.teko_store_role==="admin" && !!data.user.email_confirmed_at;
+  if(!owner || (data.user.id!==owner && !storeAdmin))return reply({error:"Owner only"},403);
   const {id}=await req.json();
   if(typeof id!=="string"||!/^[a-zA-Z0-9_-]{1,100}$/.test(id))return reply({error:"Invalid ID"},400);
   const {data:existing}=await admin.storage.getBucket(bucketName);

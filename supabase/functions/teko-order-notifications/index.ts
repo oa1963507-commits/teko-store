@@ -61,7 +61,9 @@ async function authorizedOwner(req:Request,db:ReturnType<typeof client>) {
   const token=bearer.startsWith("Bearer ")?bearer.slice(7):"";
   if(!/^[a-f0-9-]{36}$/i.test(owner)||!token||token.length>6000)return false;
   const {data,error}=await db.auth.getUser(token);
-  return !error&&data?.user?.id?.toLowerCase()===owner.toLowerCase();
+  if(error || !data?.user)return false;
+  return data.user.id.toLowerCase()===owner.toLowerCase() ||
+    (data.user.app_metadata?.teko_store_role==="admin" && !!data.user.email_confirmed_at);
 }
 
 

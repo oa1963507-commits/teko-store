@@ -1,0 +1,24 @@
+name: TEKO Store Health Monitor
+on:
+  schedule:
+    - cron: '47 1,7,13,19 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/teko-health-monitor.yml'
+      - 'scripts/teko_health_monitor.py'
+      - 'supabase/cron/teko-orders-health-v1.sql'
+permissions:
+  contents: read
+concurrency:
+  group: teko-store-health-monitor
+  cancel-in-progress: false
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check storefront and private order-monitor heartbeat
+        run: python3 scripts/teko_health_monitor.py
